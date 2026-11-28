@@ -1,12 +1,19 @@
-# BEM
-A human-readable, compile-time programming language for direct Binary Emission. And does not depends on CPU instructions.
+BEM / Binary Emitter
+====================
 
-See [SPEC.md](./SPEC.md) for the language specification.
-Run `just test` for the specification tests.
+A human-readable programming language for direct Binary Emission.
 
-## Build
+BEM, a free software project providing a general-purpose language
+for binary constructions and manipulation of binary data. 
 
-Justfile Run Option:
+Program with BEM without depending on processor or executable 
+format and even an operating system. 
+
+
+Build
+-----
+
+Justfile run Option:
 ```justfile
 run:
     mkdir -p build/
@@ -14,7 +21,9 @@ run:
     -static src/main.c -o build/bem
 ```
 
-## License
+LICENSE
+-------
+
 Binary Emitter's compiler is OpenSourced after
 **The Whatever The Fuck You Want Public License Extended**
-Check [LICENSE](./LICENSE) file for full detail.
+Check ./LICENSE file for full detail.

@@ -6,6 +6,7 @@
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -65,22 +66,25 @@ enum {
 typedef struct {
     const char *text;
     int sym;
+    size_t len;
 } SymEntry;
 
+#define SYM(text, value) {text, value, sizeof(text) - 1}
+
 static const SymEntry SYMS[] = {
-    {"<<=", SYM_SHL_EQ}, {">>=", SYM_SHR_EQ},
-    {"==", SYM_EQ}, {"!=", SYM_NE}, {"<=", SYM_LE}, {">=", SYM_GE},
-    {"<<", SYM_SHL}, {">>", SYM_SHR}, {"&&", SYM_AMPAMP}, {"||", SYM_PIPEPIPE},
-    {"+=", SYM_PLUS_EQ}, {"-=", SYM_MINUS_EQ}, {"*=", SYM_STAR_EQ},
-    {"/=", SYM_SLASH_EQ}, {"%=", SYM_PERCENT_EQ}, {"&=", SYM_AMP_EQ},
-    {"|=", SYM_PIPE_EQ}, {"^=", SYM_CARET_EQ},
-    {"(", SYM_LPAREN}, {")", SYM_RPAREN}, {"{", SYM_LBRACE}, {"}", SYM_RBRACE},
-    {"[", SYM_LBRACKET}, {"]", SYM_RBRACKET}, {",", SYM_COMMA},
-    {";", SYM_SEMI}, {":", SYM_COLON},
-    {"+", SYM_PLUS}, {"-", SYM_MINUS}, {"*", SYM_STAR}, {"/", SYM_SLASH},
-    {"%", SYM_PERCENT}, {"&", SYM_AMP}, {"|", SYM_PIPE}, {"^", SYM_CARET},
-    {"~", SYM_TILDE}, {"<", SYM_LT}, {">", SYM_GT}, {"!", SYM_BANG},
-    {"=", SYM_ASSIGN}
+    SYM("<<=", SYM_SHL_EQ), SYM(">>=", SYM_SHR_EQ),
+    SYM("==", SYM_EQ), SYM("!=", SYM_NE), SYM("<=", SYM_LE), SYM(">=", SYM_GE),
+    SYM("<<", SYM_SHL), SYM(">>", SYM_SHR), SYM("&&", SYM_AMPAMP), SYM("||", SYM_PIPEPIPE),
+    SYM("+=", SYM_PLUS_EQ), SYM("-=", SYM_MINUS_EQ), SYM("*=", SYM_STAR_EQ),
+    SYM("/=", SYM_SLASH_EQ), SYM("%=", SYM_PERCENT_EQ), SYM("&=", SYM_AMP_EQ),
+    SYM("|=", SYM_PIPE_EQ), SYM("^=", SYM_CARET_EQ),
+    SYM("(", SYM_LPAREN), SYM(")", SYM_RPAREN), SYM("{", SYM_LBRACE), SYM("}", SYM_RBRACE),
+    SYM("[", SYM_LBRACKET), SYM("]", SYM_RBRACKET), SYM(",", SYM_COMMA),
+    SYM(";", SYM_SEMI), SYM(":", SYM_COLON),
+    SYM("+", SYM_PLUS), SYM("-", SYM_MINUS), SYM("*", SYM_STAR), SYM("/", SYM_SLASH),
+    SYM("%", SYM_PERCENT), SYM("&", SYM_AMP), SYM("|", SYM_PIPE), SYM("^", SYM_CARET),
+    SYM("~", SYM_TILDE), SYM("<", SYM_LT), SYM(">", SYM_GT), SYM("!", SYM_BANG),
+    SYM("=", SYM_ASSIGN)
 };
 
 static const size_t NSYMS = sizeof(SYMS) / sizeof(SYMS[0]);
@@ -365,7 +369,7 @@ static bool lex_all(Lexer *l) {
 
         bool matched = false;
         for (size_t i = 0; i < NSYMS; i++) {
-            size_t slen = strlen(SYMS[i].text);
+            size_t slen = SYMS[i].len;
             if (l->pos + slen <= l->len &&
                 memcmp(l->src + l->pos, SYMS[i].text, slen) == 0) {
                 for (size_t k = 0; k < slen; k++) lex_take(l);
@@ -434,6 +438,40 @@ static void out_byte(Output *o, unsigned b) {
     }
 
     o->data[o->pos++] = (unsigned char)(b & 0xFFu);
+}
+
+static void out_write(Output *o, const unsigned char *data, size_t n) {
+    if (n == 0) return;
+    if (n > SIZE_MAX - o->pos) {
+        fprintf(stderr, "bem: output too large\n");
+        exit(1);
+    }
+
+    size_t end = o->pos + n;
+    out_ensure(o, end);
+    if (o->pos > o->n) {
+        memset(o->data + o->n, 0, o->pos - o->n);
+    }
+    memcpy(o->data + o->pos, data, n);
+    o->pos = end;
+    if (end > o->n) o->n = end;
+}
+
+static void out_repeat(Output *o, unsigned char byte, size_t n) {
+    if (n == 0) return;
+    if (n > SIZE_MAX - o->pos) {
+        fprintf(stderr, "bem: output too large\n");
+        exit(1);
+    }
+
+    size_t end = o->pos + n;
+    out_ensure(o, end);
+    if (o->pos > o->n) {
+        memset(o->data + o->n, 0, o->pos - o->n);
+    }
+    memset(o->data + o->pos, byte, n);
+    o->pos = end;
+    if (end > o->n) o->n = end;
 }
 
 static void out_flush_bits(Output *o) {
@@ -709,9 +747,47 @@ static bool is_type_start(Parser *p) {
            !strcmp(t->text, "bytes");
 }
 
+typedef struct ArenaBlock ArenaBlock;
+struct ArenaBlock {
+    ArenaBlock *next;
+    size_t used;
+    size_t capacity;
+    unsigned char data[];
+};
+
+static ArenaBlock *ast_arena;
+
+static void *ast_alloc(size_t size) {
+    const size_t alignment = _Alignof(max_align_t);
+    size = (size + alignment - 1) & ~(alignment - 1);
+
+    ArenaBlock *block = ast_arena;
+    if (!block || size > block->capacity - block->used) {
+        size_t capacity = 16384;
+        if (size > capacity) capacity = size;
+        block = xmalloc(sizeof(*block) + capacity);
+        block->next = ast_arena;
+        block->used = 0;
+        block->capacity = capacity;
+        ast_arena = block;
+    }
+
+    void *result = block->data + block->used;
+    block->used += size;
+    memset(result, 0, size);
+    return result;
+}
+
+static void ast_arena_free(void) {
+    while (ast_arena) {
+        ArenaBlock *next = ast_arena->next;
+        free(ast_arena);
+        ast_arena = next;
+    }
+}
+
 static Expr *new_expr(ExprKind k, Token *t) {
-    Expr *e = xmalloc(sizeof *e);
-    memset(e, 0, sizeof *e);
+    Expr *e = ast_alloc(sizeof *e);
     e->kind = k;
     if (t) {
         e->line = t->line;
@@ -722,8 +798,7 @@ static Expr *new_expr(ExprKind k, Token *t) {
 }
 
 static Stmt *new_stmt(StmtKind k, Token *t) {
-    Stmt *s = xmalloc(sizeof *s);
-    memset(s, 0, sizeof *s);
+    Stmt *s = ast_alloc(sizeof *s);
     s->kind = k;
     if (t) {
         s->line = t->line;
@@ -2054,7 +2129,7 @@ static void exec_stmt(Ctx *c, Stmt *s) {
                     Value v = eval(c, s->e1);
                     out_flush_bits(&c->out);
                     if (v.kind == V_BYTES) {
-                        for (size_t i = 0; i < v.b.n; i++) out_byte(&c->out, v.b.p[i]);
+                        out_write(&c->out, v.b.p, v.b.n);
                         break;
                     }
 
@@ -2104,10 +2179,12 @@ static void exec_stmt(Ctx *c, Stmt *s) {
             int64_t count = as_int(c, cv, s->line, s->col, "fill count");
             int64_t byte = as_int(c, bv, s->line, s->col, "fill byte");
             if (count < 0) rt_error(c, s->line, s->col, "negative fill count");
+            if ((uint64_t)count > (uint64_t)SIZE_MAX)
+                rt_error(c, s->line, s->col, "fill count is too large");
             if (byte < 0 || byte > 255)
                 rt_error(c, s->line, s->col, "fill byte must be 0..255");
             out_flush_bits(&c->out);
-            for (int64_t i = 0; i < count; i++) out_byte(&c->out, (unsigned)byte);
+            out_repeat(&c->out, (unsigned char)byte, (size_t)count);
             break;
         }
 
@@ -2165,7 +2242,7 @@ static void exec_stmt(Ctx *c, Stmt *s) {
             free(path);
             if (!buf) rt_error(c, s->line, s->col, "cannot load embedded resource");
             out_flush_bits(&c->out);
-            for (size_t i = 0; i < n; i++) out_byte(&c->out, buf[i]);
+            out_write(&c->out, buf, n);
             free(buf);
             break;
         }
@@ -2395,6 +2472,7 @@ int main(int argc, char **argv) {
     memset(&prog, 0, sizeof prog);
     if (setjmp(p.jb)) {
         free(src);
+        ast_arena_free();
         return 1;
     }
 
@@ -2408,6 +2486,7 @@ int main(int argc, char **argv) {
     c.ret = vint(0);
     if (setjmp(c.jb)) {
         free(src);
+        ast_arena_free();
         return 1;
     }
 
@@ -2466,5 +2545,6 @@ int main(int argc, char **argv) {
     free(src);
     free(c.out.data);
     free(c.output_path);
+    ast_arena_free();
     return rc;
 }

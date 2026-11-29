@@ -18,7 +18,8 @@ Justfile run Option:
 run:
     mkdir -p build/
     musl-gcc -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror \
-    -static src/main.c -o build/bem
+    -static src/main.c src/lexer.c src/parser.c src/out.c src/read.c \
+    -o build/bem
 ```
 
 LICENSE

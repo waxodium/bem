@@ -1,30 +1,18 @@
-BEM / Binary Emitter
-====================
+# BEM
+A human-readable, compile-time programming language for direct Binary Emission. And does not depends on CPU instructions.
 
-A human-readable programming language for direct Binary Emission.
+## Contributing
+Use anything, keep changes small and maintainable, and review and test every diff before opening a pull request. Unverified or unrelated changes will be closed without review.
 
-BEM, a free software project providing a general-purpose language
-for binary constructions and manipulation of binary data. 
+Read [CONTRIBUTING](./CONTRIBUTING.md) for full guide.
 
-Program with BEM without depending on processor or executable 
-format and even an operating system. 
+### Branches
 
+- `master` branch: stablized compiler's branch. Have the oldest changes. 
+- `draft` branch: ephemeral branch, breaks often and unstable but meant for squashing and merging.
 
-Build
------
+### Pull Request
+Write your own Pull Request without automation. Follow the PRs format and make submissions.
 
-Justfile run Option:
-```justfile
-run:
-    mkdir -p build/
-    musl-gcc -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror \
-    -static src/main.c src/lexer.c src/parser.c src/out.c src/read.c \
-    -o build/bem
-```
-
-LICENSE
--------
-
-Binary Emitter's compiler is OpenSourced after
-**The Whatever The Fuck You Want Public License Extended**
-Check ./LICENSE file for full detail.
+## License
+BEM Programming Language is 0BSD licensed. Check [LICENSE](./LICENSE) file for full detail.

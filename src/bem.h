@@ -3,7 +3,9 @@
     Bem Shared Compiler Headers:
         lexer.c     source text > tokens
         parser.c    tokens > syntax tree
+        keyword.c   keyword table consulted by parser and evaluator
         cli.h       command-line engine
+        func.c      builtin registry: expression builtins and emitters
         out.c       final compilation
         read.c      source file inclusions
     
@@ -108,6 +110,28 @@ typedef struct {
 
 bool lex_all(Lexer *l);
 const char *token_kind_name(TokKind kind);
+
+
+typedef enum {
+    KW_NONE = 0,
+    KW_INT, KW_UINT, KW_BOOL, KW_BYTE, KW_BYTES,
+    KW_TRUE, KW_FALSE,
+    KW_READ, KW_INCLUDE, KW_OFFSET, KW_SIZE,
+    KW_CONST, KW_FN, KW_IF, KW_ELSE, KW_REPEAT, KW_WHILE, KW_FOR,
+    KW_REGION, KW_ENDIAN, KW_LITTLE, KW_BIG, KW_EMBED, KW_OUTPUT,
+    KW_WRITE, KW_WRITEBITS, KW_FILL, KW_PAD, KW_SEEK, KW_SKIP,
+    KW_ALIGN, KW_ALIGNTO, KW_RETURN
+} Keyword;
+
+typedef struct {
+    const char *text;
+    Keyword kw;
+} KwEntry;
+
+extern const KwEntry KWS[];
+extern const size_t NKWS;
+
+Keyword keyword_lookup(const char *text);
 
 
 typedef struct {
@@ -230,5 +254,98 @@ char *out_default_path(const char *source);
 
 unsigned char *read_source_file(const char *path, size_t *out_n);
 unsigned char *read_file_bytes(const char *path, const char *source_path, size_t *out_n);
+
+
+typedef struct Binding {
+    const char *name;
+    Value v;
+    Type type;
+    bool is_const;
+    struct Binding *next;
+} Binding;
+
+typedef struct Scope {
+    Binding *vars;
+    struct Scope *parent;
+} Scope;
+
+typedef struct {
+    const char *name;
+    int64_t off;
+    int64_t size;
+} Region;
+
+typedef struct {
+    Output out;
+    Scope *scope;
+    Fn *fns;
+    Region prev[MAX_REGIONS];
+    size_t nprev;
+    Region cur[MAX_REGIONS];
+    size_t ncur;
+    const unsigned char *in;
+    size_t in_n, in_pos;
+    bool has_input;
+    const char *source_path;
+    char *output_path;
+    int depth;
+    int64_t steps;
+    bool returning;
+    Value ret;
+    int pass;
+    jmp_buf jb;
+} Interp;
+
+
+typedef void (*StmtEmitFn)(Interp *interp, Stmt *stmt);
+
+typedef struct {
+    StmtKind kind;
+    StmtEmitFn emit;
+} StmtEmitter;
+
+void stmt_emit_define(StmtKind kind, StmtEmitFn emit);
+bool stmt_emit_run(Interp *interp, Stmt *stmt);
+
+Value vint(int64_t i);
+Value vbool(bool b);
+Value vbytes(unsigned char *p, size_t n);
+void rt_error(Interp *interp, int line, int col, const char *fmt, ...);
+Binding *lookup(Interp *interp, const char *name);
+Region *find_prev_region(Interp *interp, const char *name);
+int64_t as_int(Interp *interp, Value v, int line, int col, const char *what);
+void need_input(Interp *interp, int line, int col);
+int64_t read_fixed(Interp *interp, int width, int line, int col);
+Value eval(Interp *interp, Expr *e);
+
+
+typedef struct {
+    const char *name;
+    Type type;
+    bool has_initial;
+    Value initial;
+} BuiltinParam;
+
+typedef struct Builtin Builtin;
+typedef Value (*BuiltinFn)(Interp *interp, Expr *e);
+struct Builtin {
+    const char *name;
+    const BuiltinParam *params;
+    size_t nparams;
+    Value result;
+    const char *arity_error;
+    BuiltinFn fn;
+};
+
+void builtin_define(const Builtin *b);
+const Builtin *builtin_find(const char *name);
+size_t builtin_count(void);
+const Builtin *builtin_at(size_t i);
+void builtin_free(void);
+
+Value builtin_call(Interp *interp, Expr *e, bool *handled);
+Value builtin_meta(Interp *interp, Expr *e);
+Value builtin_include(Interp *interp, Expr *e);
+Value builtin_read_bits(Interp *interp, Expr *e);
 
 #endif

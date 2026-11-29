@@ -39,9 +39,10 @@ static bool sym_at(Parser *p, size_t off, int s) {
     return t->kind == TK_SYM && t->sym == s;
 }
 
-static bool ident_at(Parser *p, size_t off, const char *s) {
+static Keyword tok_kw(Parser *p, size_t off) {
     Token *t = tok_at(p, off);
-    return t->kind == TK_IDENT && strcmp(t->text, s) == 0;
+    if (t->kind != TK_IDENT) return KW_NONE;
+    return keyword_lookup(t->text);
 }
 
 static bool eat_sym(Parser *p, int s) {
@@ -66,8 +67,8 @@ static void expect_sym(Parser *p, int s) {
     perr_at(p, t, "expected '%s'", what);
 }
 
-static bool eat_ident(Parser *p, const char *s) {
-    if (!ident_at(p, 0, s)) return false;
+static bool eat_kw(Parser *p, Keyword k) {
+    if (tok_kw(p, 0) != k) return false;
     p->at++;
     return true;
 }
@@ -84,11 +85,9 @@ static Token *expect_ident(Parser *p) {
 }
 
 static bool is_type_start(Parser *p) {
-    Token *t = cur(p);
-    if (t->kind != TK_IDENT) return false;
-    return !strcmp(t->text, "int") || !strcmp(t->text, "uint") ||
-           !strcmp(t->text, "bool") || !strcmp(t->text, "byte") ||
-           !strcmp(t->text, "bytes");
+    Keyword k = tok_kw(p, 0);
+    return k == KW_INT || k == KW_UINT || k == KW_BOOL ||
+           k == KW_BYTE || k == KW_BYTES;
 }
 
 typedef struct ArenaBlock ArenaBlock;
@@ -157,12 +156,14 @@ static Type parse_type(Parser *p) {
     Type ty;
     ty.kind = TY_NONE;
     ty.bits = 0;
-    if (!strcmp(t->text, "int"))        ty.kind = TY_INT;
-    else if (!strcmp(t->text, "uint"))  ty.kind = TY_UINT;
-    else if (!strcmp(t->text, "bool"))  ty.kind = TY_BOOL;
-    else if (!strcmp(t->text, "byte"))  ty.kind = TY_BYTE;
-    else if (!strcmp(t->text, "bytes")) ty.kind = TY_BYTES;
-    else perr_at(p, t, "unknown type '%s'", t->text);
+    switch (keyword_lookup(t->text)) {
+        case KW_INT:   ty.kind = TY_INT; break;
+        case KW_UINT:  ty.kind = TY_UINT; break;
+        case KW_BOOL:  ty.kind = TY_BOOL; break;
+        case KW_BYTE:  ty.kind = TY_BYTE; break;
+        case KW_BYTES: ty.kind = TY_BYTES; break;
+        default: perr_at(p, t, "unknown type '%s'", t->text);
+    }
     if ((ty.kind == TY_INT || ty.kind == TY_UINT) && sym_at(p, 0, SYM_LT)) {
         p->at++;
         Token *w = cur(p);
@@ -205,18 +206,19 @@ static Expr *parse_primary(Parser *p) {
     }
 
     if (t->kind == TK_IDENT) {
-        if (!strcmp(t->text, "true") || !strcmp(t->text, "false")) {
+        Keyword kw = keyword_lookup(t->text);
+        if (kw == KW_TRUE || kw == KW_FALSE) {
             p->at++;
             Expr *e = new_expr(E_BOOL, t);
             e->ival = 0;
-            if (!strcmp(t->text, "true")) {
+            if (kw == KW_TRUE) {
                 e->ival = 1;
             }
 
             return e;
         }
 
-        if (!strcmp(t->text, "read") && sym_at(p, 1, SYM_LT)) {
+        if (kw == KW_READ && sym_at(p, 1, SYM_LT)) {
             p->at += 2;
             Expr *e = new_expr(E_READ_BITS, t);
             e->a = parse_shift(p);
@@ -225,7 +227,7 @@ static Expr *parse_primary(Parser *p) {
         }
 
         if (sym_at(p, 1, SYM_LPAREN)) {
-            if (!strcmp(t->text, "include")) {
+            if (kw == KW_INCLUDE) {
                 p->at += 2;
                 Expr *e = new_expr(E_INCLUDE, t);
                 e->a = parse_expr(p);
@@ -233,7 +235,7 @@ static Expr *parse_primary(Parser *p) {
                 return e;
             }
 
-            if (!strcmp(t->text, "offset") || !strcmp(t->text, "size")) {
+            if (kw == KW_OFFSET || kw == KW_SIZE) {
                 p->at += 2;
                 Expr *e = new_expr(E_META, t);
                 e->name = t->text;
@@ -603,10 +605,10 @@ static Stmt *parse_statement(Parser *p) {
     Token *t = cur(p);
     if (sym_at(p, 0, SYM_LBRACE)) return parse_block(p);
     if (t->kind == TK_IDENT) {
-        const char *id = t->text;
-        if (!strcmp(id, "const")) return parse_const(p);
-        if (!strcmp(id, "fn")) return parse_fn_decl(p);
-        if (!strcmp(id, "if")) {
+        Keyword kw = keyword_lookup(t->text);
+        if (kw == KW_CONST) return parse_const(p);
+        if (kw == KW_FN) return parse_fn_decl(p);
+        if (kw == KW_IF) {
             p->at++;
             Stmt *s = new_stmt(S_IF, t);
             expect_sym(p, SYM_LPAREN);
@@ -615,8 +617,8 @@ static Stmt *parse_statement(Parser *p) {
             Stmt *blk = parse_block(p);
             s->body = blk->body;
             s->nbody = blk->nbody;
-            if (eat_ident(p, "else")) {
-                if (ident_at(p, 0, "if")) {
+            if (eat_kw(p, KW_ELSE)) {
+                if (tok_kw(p, 0) == KW_IF) {
                     s->els = parse_statement(p);
                 } else {
                     Stmt *eb = parse_block(p);
@@ -630,7 +632,7 @@ static Stmt *parse_statement(Parser *p) {
             return s;
         }
 
-        if (!strcmp(id, "repeat")) {
+        if (kw == KW_REPEAT) {
             p->at++;
             Stmt *s = new_stmt(S_REPEAT, t);
             s->e1 = parse_expr(p);
@@ -640,7 +642,7 @@ static Stmt *parse_statement(Parser *p) {
             return s;
         }
 
-        if (!strcmp(id, "while")) {
+        if (kw == KW_WHILE) {
             p->at++;
             Stmt *s = new_stmt(S_WHILE, t);
             expect_sym(p, SYM_LPAREN);
@@ -652,7 +654,7 @@ static Stmt *parse_statement(Parser *p) {
             return s;
         }
 
-        if (!strcmp(id, "for")) {
+        if (kw == KW_FOR) {
             p->at++;
             Stmt *s = new_stmt(S_FOR, t);
             expect_sym(p, SYM_LPAREN);
@@ -672,7 +674,7 @@ static Stmt *parse_statement(Parser *p) {
             return s;
         }
 
-        if (!strcmp(id, "region")) {
+        if (kw == KW_REGION) {
             p->at++;
             Stmt *s = new_stmt(S_REGION, t);
             s->name = expect_ident(p)->text;
@@ -682,17 +684,17 @@ static Stmt *parse_statement(Parser *p) {
             return s;
         }
 
-        if (!strcmp(id, "endian")) {
+        if (kw == KW_ENDIAN) {
             p->at++;
             Stmt *s = new_stmt(S_ENDIAN, t);
-            if (eat_ident(p, "little")) s->op = 1;
-            else if (eat_ident(p, "big")) s->op = 0;
+            if (eat_kw(p, KW_LITTLE)) s->op = 1;
+            else if (eat_kw(p, KW_BIG)) s->op = 0;
             else perr_at(p, cur(p), "expected 'little' or 'big' after 'endian'");
             expect_sym(p, SYM_SEMI);
             return s;
         }
 
-        if (!strcmp(id, "embed") && sym_at(p, 1, SYM_LPAREN)) {
+        if (kw == KW_EMBED && sym_at(p, 1, SYM_LPAREN)) {
             p->at++;
             Stmt *s = new_stmt(S_EMBED, t);
             expect_sym(p, SYM_LPAREN);
@@ -702,7 +704,7 @@ static Stmt *parse_statement(Parser *p) {
             return s;
         }
 
-        if (!strcmp(id, "output") && tok_at(p, 1)->kind == TK_STRING) {
+        if (kw == KW_OUTPUT && tok_at(p, 1)->kind == TK_STRING) {
             p->at++;
             Stmt *s = new_stmt(S_OUTPUT, t);
             Token *path = cur(p);
@@ -714,10 +716,10 @@ static Stmt *parse_statement(Parser *p) {
             return s;
         }
 
-        if (!strcmp(id, "write") && sym_at(p, 1, SYM_LPAREN))   return parse_write(p, WR_BYTE);
-        if (!strcmp(id, "write") && sym_at(p, 1, SYM_LT))       return parse_write_width(p);
-        if (!strcmp(id, "writebits") && sym_at(p, 1, SYM_LPAREN)) return parse_write(p, WR_BITS);
-        if (!strcmp(id, "fill") && sym_at(p, 1, SYM_LPAREN)) {
+        if (kw == KW_WRITE && sym_at(p, 1, SYM_LPAREN))    return parse_write(p, WR_BYTE);
+        if (kw == KW_WRITE && sym_at(p, 1, SYM_LT))        return parse_write_width(p);
+        if (kw == KW_WRITEBITS && sym_at(p, 1, SYM_LPAREN)) return parse_write(p, WR_BITS);
+        if (kw == KW_FILL && sym_at(p, 1, SYM_LPAREN)) {
             p->at++;
             Stmt *s = new_stmt(S_FILL, t);
             expect_sym(p, SYM_LPAREN);
@@ -729,17 +731,17 @@ static Stmt *parse_statement(Parser *p) {
             return s;
         }
 
-        if (!strcmp(id, "pad") && sym_at(p, 1, SYM_LPAREN))
+        if (kw == KW_PAD && sym_at(p, 1, SYM_LPAREN))
             return parse_simple_position(p, S_PAD);
-        if (!strcmp(id, "seek") && sym_at(p, 1, SYM_LPAREN))
+        if (kw == KW_SEEK && sym_at(p, 1, SYM_LPAREN))
             return parse_simple_position(p, S_SEEK);
-        if (!strcmp(id, "skip") && sym_at(p, 1, SYM_LPAREN))
+        if (kw == KW_SKIP && sym_at(p, 1, SYM_LPAREN))
             return parse_simple_position(p, S_SKIP);
-        if (!strcmp(id, "align") && sym_at(p, 1, SYM_LPAREN))
+        if (kw == KW_ALIGN && sym_at(p, 1, SYM_LPAREN))
             return parse_simple_position(p, S_ALIGN);
-        if (!strcmp(id, "alignto") && sym_at(p, 1, SYM_LT))
+        if (kw == KW_ALIGNTO && sym_at(p, 1, SYM_LT))
             return parse_align_width(p);
-        if (!strcmp(id, "return")) {
+        if (kw == KW_RETURN) {
             p->at++;
             Stmt *s = new_stmt(S_RETURN, t);
             if (!sym_at(p, 0, SYM_SEMI)) s->e1 = parse_expr(p);

@@ -17,7 +17,7 @@ build-x86_64:
         -Wl,--build-id=none \
         -Wl,-z,norelro \
         -static \
-        src/main.c src/lexer.c src/parser.c src/out.c src/read.c -o build/x86_64-bem
+        src/main.c src/lexer.c src/keyword.c src/parser.c src/func.c src/out.c src/read.c -o build/x86_64-bem
     upx --ultra-brute --lzma build/x86_64-bem
 
 
@@ -38,8 +38,13 @@ build-aarch64:
         -Wl,--build-id=none \
         -Wl,-z,norelro \
         -static \
-        src/main.c src/lexer.c src/parser.c src/out.c src/read.c -o build/aarch64-bem
+        src/main.c src/lexer.c src/keyword.c src/parser.c src/func.c src/out.c src/read.c -o build/aarch64-bem
     upx --ultra-brute --lzma build/aarch64-bem
+
+amalgamate:
+    mkdir -p build/
+    zig run tools/amalgamate.zig -- build/bem.c
+    zig cc -std=c11 -Oz -Wall -Wextra -Wpedantic -Werror -static build/bem.c -o build/bem
 
 clean:
     rm -rf build/

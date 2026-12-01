@@ -9,6 +9,7 @@ const KwEntry KWS[] = {
     { "true",      KW_TRUE },
     { "false",     KW_FALSE },
     { "read",      KW_READ },
+    { "readbits",  KW_READBITS },
     { "include",   KW_INCLUDE },
     { "offset",    KW_OFFSET },
     { "size",      KW_SIZE },

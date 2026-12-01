@@ -116,7 +116,7 @@ typedef enum {
     KW_NONE = 0,
     KW_INT, KW_UINT, KW_BOOL, KW_BYTE, KW_BYTES,
     KW_TRUE, KW_FALSE,
-    KW_READ, KW_INCLUDE, KW_OFFSET, KW_SIZE,
+    KW_READ, KW_READBITS, KW_INCLUDE, KW_OFFSET, KW_SIZE,
     KW_CONST, KW_FN, KW_IF, KW_ELSE, KW_REPEAT, KW_WHILE, KW_FOR,
     KW_REGION, KW_ENDIAN, KW_LITTLE, KW_BIG, KW_EMBED, KW_OUTPUT,
     KW_WRITE, KW_WRITEBITS, KW_FILL, KW_PAD, KW_SEEK, KW_SKIP,
@@ -155,7 +155,8 @@ typedef struct {
 
 typedef enum {
     E_INT, E_BOOL, E_STRING, E_BYTES, E_IDENT,
-    E_UNARY, E_BINARY, E_CALL, E_INDEX, E_SLICE, E_INCLUDE, E_META, E_READ_BITS
+    E_UNARY, E_BINARY, E_CALL, E_INDEX, E_SLICE, E_INCLUDE, E_META,
+    E_READ_BYTES, E_READ_BITS
 } ExprKind;
 
 typedef struct Expr Expr;
@@ -285,6 +286,7 @@ typedef struct {
     size_t ncur;
     const unsigned char *in;
     size_t in_n, in_pos;
+    size_t in_bit;
     bool has_input;
     const char *source_path;
     char *output_path;
@@ -316,6 +318,7 @@ Region *find_prev_region(Interp *interp, const char *name);
 int64_t as_int(Interp *interp, Value v, int line, int col, const char *what);
 void need_input(Interp *interp, int line, int col);
 int64_t read_fixed(Interp *interp, int width, int line, int col);
+int64_t read_bits(Interp *interp, int nbits, int line, int col);
 Value eval(Interp *interp, Expr *e);
 
 
@@ -346,6 +349,7 @@ void builtin_free(void);
 Value builtin_call(Interp *interp, Expr *e, bool *handled);
 Value builtin_meta(Interp *interp, Expr *e);
 Value builtin_include(Interp *interp, Expr *e);
+Value builtin_read_bytes(Interp *interp, Expr *e);
 Value builtin_read_bits(Interp *interp, Expr *e);
 
 #endif

@@ -114,6 +114,7 @@ static Value fn_readseek(Interp *interp, Expr *e) {
         rt_error(interp, line, col, "readseek: position %lld outside the input (%zu bytes)",
                  (long long)pos, interp->in_n);
     interp->in_pos = (size_t)pos;
+    interp->in_bit = 0;
     return vint(pos);
 }
 
@@ -144,11 +145,10 @@ static void emit_write(Interp *interp, Stmt *s) {
 
         case WR_BITS: {
             Value vv = eval(interp, s->e1);
-            Value nv = eval(interp, s->e2);
             int64_t value = as_int(interp, vv, s->line, s->col, "writebits value");
-            int64_t n = as_int(interp, nv, s->line, s->col, "writebits count");
+            int64_t n = as_int(interp, eval(interp, s->e2), s->line, s->col, "writebits<> width");
             if (n < 0 || n > 64)
-                rt_error(interp, s->line, s->col, "writebits count must be 0..64");
+                rt_error(interp, s->line, s->col, "writebits<> width must be 0..64");
             out_bits(&interp->out, (uint64_t)value, (int)n);
             return;
         }
@@ -156,13 +156,10 @@ static void emit_write(Interp *interp, Stmt *s) {
         case WR_WIDTH: {
             int64_t value = as_int(interp, eval(interp, s->e1), s->line, s->col, "write<> value");
             int64_t n = as_int(interp, eval(interp, s->e2), s->line, s->col, "write<> width");
-            if (n < 0 || n > 64)
-                rt_error(interp, s->line, s->col, "write<> width must be 0..64");
+            if (n < 0 || n > 8)
+                rt_error(interp, s->line, s->col, "write<> width must be 0..8 bytes");
             if (n == 0) return;
-            if (n % 8 == 0)
-                out_fixed(&interp->out, (uint64_t)value & out_mask((int)n / 8), (int)n / 8);
-            else
-                out_bits(&interp->out, (uint64_t)value, (int)n);
+            out_fixed(&interp->out, (uint64_t)value & out_mask((int)n), (int)n);
             return;
         }
 
@@ -351,21 +348,23 @@ Value builtin_include(Interp *interp, Expr *e) {
     interp->in = buf;
     interp->in_n = n;
     interp->in_pos = 0;
+    interp->in_bit = 0;
     interp->has_input = true;
     return vbytes(buf, n);
 }
 
-Value builtin_read_bits(Interp *interp, Expr *e) {
-    int64_t w = as_int(interp, eval(interp, e->a), e->line, e->col, "read<> width");
-    if (w < 1 || w > 64)
-        rt_error(interp, e->line, e->col, "read<> width must be 1..64");
-    int bytes = (int)((w + 7) / 8);
-    uint64_t v = (uint64_t)read_fixed(interp, bytes, e->line, e->col);
-    if (interp->out.little) {
-        if (w < 64) v &= (1ULL << (unsigned)w) - 1ULL;
-    } else {
-        v >>= (unsigned)(bytes * 8 - (int)w);
-    }
+Value builtin_read_bytes(Interp *interp, Expr *e) {
+    int64_t n = as_int(interp, eval(interp, e->a), e->line, e->col, "read<> width");
+    if (n < 1 || n > 8)
+        rt_error(interp, e->line, e->col, "read<> width must be 1..8 bytes");
 
-    return vint((int64_t)v);
+    return vint(read_fixed(interp, (int)n, e->line, e->col));
+}
+
+Value builtin_read_bits(Interp *interp, Expr *e) {
+    int64_t n = as_int(interp, eval(interp, e->a), e->line, e->col, "readbits<> width");
+    if (n < 0 || n > 64)
+        rt_error(interp, e->line, e->col, "readbits<> width must be 0..64");
+
+    return vint(read_bits(interp, (int)n, e->line, e->col));
 }

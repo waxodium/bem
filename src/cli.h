@@ -188,6 +188,11 @@ void need_input(Interp *interp, int line, int col) {
 
 int64_t read_fixed(Interp *interp, int width, int line, int col) {
     need_input(interp, line, col);
+    if (interp->in_bit != 0) {
+        interp->in_bit = 0;
+        interp->in_pos++;
+    }
+
     if (interp->in_pos + (size_t)width > interp->in_n)
         rt_error(interp, line, col, "read past end of input resource (%zu bytes left)",
                  interp->in_n - interp->in_pos);
@@ -201,6 +206,26 @@ int64_t read_fixed(Interp *interp, int width, int line, int col) {
     }
 
     interp->in_pos += (size_t)width;
+    return (int64_t)v;
+}
+
+int64_t read_bits(Interp *interp, int nbits, int line, int col) {
+    need_input(interp, line, col);
+    size_t bit_pos = interp->in_pos * 8 + interp->in_bit;
+    if (bit_pos + (size_t)nbits > interp->in_n * 8)
+        rt_error(interp, line, col, "read past end of input resource (%zu bits left)",
+                 interp->in_n * 8 - bit_pos);
+    uint64_t v = 0;
+    for (int i = 0; i < nbits; i++) {
+        unsigned byte = interp->in[interp->in_pos];
+        unsigned bit = (byte >> (7 - (unsigned)interp->in_bit)) & 1u;
+        v = (v << 1) | bit;
+        if (++interp->in_bit == 8) {
+            interp->in_bit = 0;
+            interp->in_pos++;
+        }
+    }
+
     return (int64_t)v;
 }
 
@@ -275,7 +300,8 @@ Value eval(Interp *interp, Expr *e) {
         case E_UNARY:  return eval_unary(interp, e);
         case E_BINARY: return eval_binary(interp, e);
         case E_META:   return builtin_meta(interp, e);
-        case E_READ_BITS: return builtin_read_bits(interp, e);
+        case E_READ_BYTES: return builtin_read_bytes(interp, e);
+        case E_READ_BITS:  return builtin_read_bits(interp, e);
 
         case E_INCLUDE: return builtin_include(interp, e);
 
@@ -748,6 +774,7 @@ static int bem_cli(int argc, char **argv) {
         interp.depth = 0;
         interp.has_input = false;
         interp.in_pos = 0;
+        interp.in_bit = 0;
         exec_program(&interp, prog.v, prog.n);
         out_flush_bits(&interp.out);
         if (pass > 0 && same_regions(&interp)) break;

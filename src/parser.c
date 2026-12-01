@@ -220,6 +220,14 @@ static Expr *parse_primary(Parser *p) {
 
         if (kw == KW_READ && sym_at(p, 1, SYM_LT)) {
             p->at += 2;
+            Expr *e = new_expr(E_READ_BYTES, t);
+            e->a = parse_shift(p);
+            expect_sym(p, SYM_GT);
+            return e;
+        }
+
+        if (kw == KW_READBITS && sym_at(p, 1, SYM_LT)) {
+            p->at += 2;
             Expr *e = new_expr(E_READ_BITS, t);
             e->a = parse_shift(p);
             expect_sym(p, SYM_GT);
@@ -551,28 +559,23 @@ static Stmt *parse_fn_decl(Parser *p) {
     return s;
 }
 
-static Stmt *parse_write(Parser *p, int mode) {
+static Stmt *parse_write(Parser *p) {
     Token *t = cur(p);
     p->at++;
     Stmt *s = new_stmt(S_WRITE, t);
-    s->op = mode;
+    s->op = WR_BYTE;
     expect_sym(p, SYM_LPAREN);
     s->e1 = parse_expr(p);
-    if (mode == WR_BITS) {
-        expect_sym(p, SYM_COMMA);
-        s->e2 = parse_expr(p);
-    }
-
     expect_sym(p, SYM_RPAREN);
     expect_sym(p, SYM_SEMI);
     return s;
 }
 
-static Stmt *parse_write_width(Parser *p) {
+static Stmt *parse_write_width(Parser *p, int mode) {
     Token *t = cur(p);
-    p->at += 2; /* 'write' '<' */
+    p->at += 2; /* 'write' or 'writebits', then '<' */
     Stmt *s = new_stmt(S_WRITE, t);
-    s->op = WR_WIDTH;
+    s->op = mode;
     s->e2 = parse_shift(p);
     expect_sym(p, SYM_GT);
     s->e1 = parse_expr(p);
@@ -716,9 +719,9 @@ static Stmt *parse_statement(Parser *p) {
             return s;
         }
 
-        if (kw == KW_WRITE && sym_at(p, 1, SYM_LPAREN))    return parse_write(p, WR_BYTE);
-        if (kw == KW_WRITE && sym_at(p, 1, SYM_LT))        return parse_write_width(p);
-        if (kw == KW_WRITEBITS && sym_at(p, 1, SYM_LPAREN)) return parse_write(p, WR_BITS);
+        if (kw == KW_WRITE && sym_at(p, 1, SYM_LPAREN))     return parse_write(p);
+        if (kw == KW_WRITE && sym_at(p, 1, SYM_LT))         return parse_write_width(p, WR_WIDTH);
+        if (kw == KW_WRITEBITS && sym_at(p, 1, SYM_LT))     return parse_write_width(p, WR_BITS);
         if (kw == KW_FILL && sym_at(p, 1, SYM_LPAREN)) {
             p->at++;
             Stmt *s = new_stmt(S_FILL, t);

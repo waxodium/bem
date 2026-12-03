@@ -11,7 +11,9 @@ const Section = struct {
 };
 
 const sections = [_]Section{
+    .{ .path = "src/error.h", .note = "error codes and messages" },
     .{ .path = "src/bem.h", .note = "shared declarations" },
+    .{ .path = "src/error.c", .note = "diagnostics and CLI output" },
     .{ .path = "src/lexer.c", .note = "source text to tokens" },
     .{ .path = "src/keyword.c", .note = "keyword table" },
     .{ .path = "src/parser.c", .note = "tokens to syntax tree" },
@@ -23,8 +25,11 @@ const sections = [_]Section{
 };
 
 const dropped = [_][]const u8{
+    "#include \"error.h\"",
     "#include \"bem.h\"",
     "#include \"cli.h\"",
+    "#ifndef BEM_ERROR_H",
+    "#define BEM_ERROR_H",
     "#ifndef BEM_H",
     "#define BEM_H",
     "#ifndef BEM_CLI_H",

@@ -24,13 +24,11 @@ static Token *cur(Parser *p) {
     return tok_at(p, 0);
 }
 
-static void perr_at(Parser *p, Token *t, const char *fmt, ...) {
+static void perr_at(Parser *p, Token *t, enum ErrorCode code, const char *fmt, ...) {
     va_list ap;
-    fprintf(stderr, "bem: %s:%d:%d: error: ", p->path, t->line, t->col);
     va_start(ap, fmt);
-    vfprintf(stderr, fmt, ap);
+    parse_verror(p->path, t->line, t->col, code, fmt, ap);
     va_end(ap);
-    fputc('\n', stderr);
     longjmp(p->jb, 1);
 }
 
@@ -62,9 +60,11 @@ static void expect_sym(Parser *p, int s) {
         }
     }
 
-    if (t->kind == TK_EOF) perr_at(p, t, "unexpected end of file, expected '%s'", what);
-    if (t->kind == TK_IDENT) perr_at(p, t, "expected '%s', found '%s'", what, t->text);
-    perr_at(p, t, "expected '%s'", what);
+    if (t->kind == TK_EOF)
+        perr_at(p, t, ERR_PARSE_UNEXPECTED_EOF, ERR_MSG_PARSE_UNEXPECTED_EOF, what);
+    if (t->kind == TK_IDENT)
+        perr_at(p, t, ERR_PARSE_EXPECTED_TOKEN, ERR_MSG_PARSE_EXPECTED_TOKEN, what, t->text);
+    perr_at(p, t, ERR_PARSE_EXPECTED, ERR_MSG_PARSE_EXPECTED, what);
 }
 
 static bool eat_kw(Parser *p, Keyword k) {
@@ -76,8 +76,9 @@ static bool eat_kw(Parser *p, Keyword k) {
 static Token *expect_ident(Parser *p) {
     Token *t = cur(p);
     if (t->kind != TK_IDENT) {
-        if (t->kind == TK_EOF) perr_at(p, t, "unexpected end of file, expected identifier");
-        perr_at(p, t, "expected identifier");
+        if (t->kind == TK_EOF)
+            perr_at(p, t, ERR_PARSE_EOF_IDENT, ERR_MSG_PARSE_EOF_IDENT);
+        perr_at(p, t, ERR_PARSE_EXPECTED_IDENT, ERR_MSG_PARSE_EXPECTED_IDENT);
     }
 
     p->at++;
@@ -162,15 +163,16 @@ static Type parse_type(Parser *p) {
         case KW_BOOL:  ty.kind = TY_BOOL; break;
         case KW_BYTE:  ty.kind = TY_BYTE; break;
         case KW_BYTES: ty.kind = TY_BYTES; break;
-        default: perr_at(p, t, "unknown type '%s'", t->text);
+        default: perr_at(p, t, ERR_PARSE_UNKNOWN_TYPE, ERR_MSG_PARSE_UNKNOWN_TYPE, t->text);
     }
     if ((ty.kind == TY_INT || ty.kind == TY_UINT) && sym_at(p, 0, SYM_LT)) {
         p->at++;
         Token *w = cur(p);
-        if (w->kind != TK_INT) perr_at(p, w, "expected integer width");
+        if (w->kind != TK_INT)
+            perr_at(p, w, ERR_PARSE_EXPECTED_WIDTH, ERR_MSG_PARSE_EXPECTED_WIDTH);
         p->at++;
         if (w->ival < 1 || w->ival > 64)
-            perr_at(p, w, "integer width must be 1..64");
+            perr_at(p, w, ERR_PARSE_WIDTH_RANGE, ERR_MSG_PARSE_WIDTH_RANGE);
         ty.bits = (int)w->ival;
         expect_sym(p, SYM_GT);
     }
@@ -286,10 +288,11 @@ static Expr *parse_primary(Parser *p) {
         return e;
     }
 
-    if (t->kind == TK_EOF) perr_at(p, t, "unexpected end of file in expression");
+    if (t->kind == TK_EOF)
+        perr_at(p, t, ERR_PARSE_UNEXPECTED_EOF_EXPR, ERR_MSG_PARSE_UNEXPECTED_EOF_EXPR);
     if (t->kind == TK_SYM)
-        perr_at(p, t, "unexpected symbol in expression");
-    perr_at(p, t, "unexpected token in expression");
+        perr_at(p, t, ERR_PARSE_UNEXPECTED_SYMBOL, ERR_MSG_PARSE_UNEXPECTED_SYMBOL);
+    perr_at(p, t, ERR_PARSE_UNEXPECTED_TOKEN, ERR_MSG_PARSE_UNEXPECTED_TOKEN);
     return NULL;
 }
 
@@ -510,7 +513,7 @@ static Stmt *parse_assignment(Parser *p, bool semicolon) {
     s->name = t->text;
     Token *op = cur(p);
     if (op->kind != TK_SYM || !is_assign_op(op->sym))
-        perr_at(p, op, "expected assignment operator");
+        perr_at(p, op, ERR_PARSE_EXPECTED_ASSIGN, ERR_MSG_PARSE_EXPECTED_ASSIGN);
     p->at++;
     s->op = op->sym;
     s->e1 = parse_expr(p);
@@ -692,7 +695,7 @@ static Stmt *parse_statement(Parser *p) {
             Stmt *s = new_stmt(S_ENDIAN, t);
             if (eat_kw(p, KW_LITTLE)) s->op = 1;
             else if (eat_kw(p, KW_BIG)) s->op = 0;
-            else perr_at(p, cur(p), "expected 'little' or 'big' after 'endian'");
+            else perr_at(p, cur(p), ERR_PARSE_EXPECTED_ENDIAN, ERR_MSG_PARSE_EXPECTED_ENDIAN);
             expect_sym(p, SYM_SEMI);
             return s;
         }
@@ -713,7 +716,7 @@ static Stmt *parse_statement(Parser *p) {
             Token *path = cur(p);
             p->at++;
             if (memchr(path->data, '\0', path->ndata))
-                perr_at(p, path, "output path contains a NUL byte");
+                perr_at(p, path, ERR_PARSE_NUL_PATH, ERR_MSG_PARSE_NUL_PATH);
             s->name = xstrndup((const char *)path->data, path->ndata);
             expect_sym(p, SYM_SEMI);
             return s;
@@ -776,7 +779,7 @@ static Stmt *parse_block(Parser *p) {
     memset(&list, 0, sizeof list);
     while (!sym_at(p, 0, SYM_RBRACE)) {
         if (cur(p)->kind == TK_EOF)
-            perr_at(p, cur(p), "unexpected end of file: missing '}'");
+            perr_at(p, cur(p), ERR_PARSE_MISSING_CLOSE, ERR_MSG_PARSE_MISSING_CLOSE);
         stmt_push(&list, parse_statement(p));
     }
 

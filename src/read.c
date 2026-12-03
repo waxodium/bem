@@ -22,13 +22,13 @@ unsigned char *read_file_bytes(const char *path, const char *source_path, size_t
     }
 
     if (!f) {
-        fprintf(stderr, "bem: cannot open '%s': %s\n", path, strerror(errno));
+        io_error(path, ERR_IO_READ_FILE, ERR_MSG_IO_READ_FILE, path, strerror(errno));
         free(alt);
         return NULL;
     }
 
     if (fseek(f, 0, SEEK_END) != 0) {
-        fprintf(stderr, "bem: cannot seek in '%s': %s\n", path, strerror(errno));
+        io_error(path, ERR_IO_SEEK_FILE, ERR_MSG_IO_SEEK_FILE, path, strerror(errno));
         fclose(f);
         free(alt);
         return NULL;
@@ -36,7 +36,7 @@ unsigned char *read_file_bytes(const char *path, const char *source_path, size_t
 
     long sz = ftell(f);
     if (sz < 0) {
-        fprintf(stderr, "bem: cannot size '%s': %s\n", path, strerror(errno));
+        io_error(path, ERR_IO_SIZE_FILE, ERR_MSG_IO_SIZE_FILE, path, strerror(errno));
         fclose(f);
         free(alt);
         return NULL;
@@ -49,7 +49,7 @@ unsigned char *read_file_bytes(const char *path, const char *source_path, size_t
     fclose(f);
     free(alt);
     if (bad || got != (size_t)sz) {
-        fprintf(stderr, "bem: error reading '%s'\n", path);
+        io_error(path, ERR_IO_READ_BYTES, ERR_MSG_IO_READ_BYTES, path);
         free(buf);
         return NULL;
     }

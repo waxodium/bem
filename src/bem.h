@@ -25,6 +25,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "error.h"
+
+#define BVERSION "v0.1 binder"
 #define MAX_CALL_DEPTH  128
 #define MAX_ITERATIONS  100000000LL
 #define MAX_REGIONS     256
@@ -37,8 +40,7 @@ static inline void *xmalloc(size_t n) {
 
     void *p = malloc(n);
     if (!p) {
-        fprintf(stderr, "bem: out of memory\n");
-        exit(1);
+        error_exit(ERR_INTERNAL_CONSISTENCY, ERR_MSG_OUT_OF_MEMORY);
     }
 
     return p;
@@ -51,8 +53,7 @@ static inline void *xrealloc(void *p, size_t n) {
 
     void *q = realloc(p, n);
     if (!q) {
-        fprintf(stderr, "bem: out of memory\n");
-        exit(1);
+        error_exit(ERR_INTERNAL_CONSISTENCY, ERR_MSG_OUT_OF_MEMORY);
     }
 
     return q;
@@ -276,7 +277,7 @@ typedef struct {
     int64_t size;
 } Region;
 
-typedef struct {
+typedef struct Interp {
     Output out;
     Scope *scope;
     Fn *fns;
@@ -312,7 +313,14 @@ bool stmt_emit_run(Interp *interp, Stmt *stmt);
 Value vint(int64_t i);
 Value vbool(bool b);
 Value vbytes(unsigned char *p, size_t n);
-void rt_error(Interp *interp, int line, int col, const char *fmt, ...);
+/* Unified error reporting - returns error status */
+ErrorStatus lex_error(const char *path, int line, int col, enum ErrorCode code, const char *fmt, ...);
+ErrorStatus parse_error(const char *path, int line, int col, enum ErrorCode code, const char *fmt, ...);
+ErrorStatus codegen_error(Interp *interp, int line, int col, enum ErrorCode code, const char *fmt, ...);
+ErrorStatus runtime_error(Interp *interp, int line, int col, enum ErrorCode code, const char *fmt, ...);
+ErrorStatus io_error(const char *path, enum ErrorCode code, const char *fmt, ...);
+
+/* Legacy lookup - kept for backward compatibility */
 Binding *lookup(Interp *interp, const char *name);
 Region *find_prev_region(Interp *interp, const char *name);
 int64_t as_int(Interp *interp, Value v, int line, int col, const char *what);

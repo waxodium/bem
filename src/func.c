@@ -96,10 +96,10 @@ static Value fn_readat(Interp *interp, Expr *e) {
     int64_t pos = as_int(interp, pv, line, col, "readat position");
     int64_t count = as_int(interp, cv, line, col, "readat count");
     if (pos < 0 || count < 0)
-        rt_error(interp, line, col, "readat: negative position or count");
+        runtime_error(interp, line, col, ERR_RUNTIME_READAT_NEG, ERR_MSG_RUNTIME_READAT_NEG);
     if ((uint64_t)pos + (uint64_t)count > (uint64_t)interp->in_n)
-        rt_error(interp, line, col, "readat: range %lld+%lld is outside the input (%zu bytes)",
-                 (long long)pos, (long long)count, interp->in_n);
+        runtime_error(interp, line, col, ERR_RUNTIME_READAT_RANGE, ERR_MSG_RUNTIME_READAT_RANGE,
+                      (long long)pos, (long long)count, interp->in_n);
     unsigned char *buf = xmalloc((size_t)count + 1);
     memcpy(buf, interp->in + pos, (size_t)count);
     return vbytes(buf, (size_t)count);
@@ -111,8 +111,8 @@ static Value fn_readseek(Interp *interp, Expr *e) {
     Value pv = eval(interp, e->args[0]);
     int64_t pos = as_int(interp, pv, line, col, "readseek position");
     if (pos < 0 || (uint64_t)pos > (uint64_t)interp->in_n)
-        rt_error(interp, line, col, "readseek: position %lld outside the input (%zu bytes)",
-                 (long long)pos, interp->in_n);
+        runtime_error(interp, line, col, ERR_RUNTIME_READSEEK_RANGE, ERR_MSG_RUNTIME_READSEEK_RANGE,
+                      (long long)pos, interp->in_n);
     interp->in_pos = (size_t)pos;
     interp->in_bit = 0;
     return vint(pos);
@@ -136,9 +136,8 @@ static void emit_write(Interp *interp, Stmt *s) {
 
             int64_t x = v.i;
             if (x < 0 || x > 255)
-                rt_error(interp, s->line, s->col,
-                         "write() takes one byte or a bytes value, %lld is out of range",
-                         (long long)x);
+                codegen_error(interp, s->line, s->col, ERR_CODEGEN_WRITE_RANGE,
+                              ERR_MSG_CODEGEN_WRITE_RANGE, (long long)x);
             out_byte(&interp->out, (unsigned)x);
             return;
         }
@@ -148,7 +147,8 @@ static void emit_write(Interp *interp, Stmt *s) {
             int64_t value = as_int(interp, vv, s->line, s->col, "writebits value");
             int64_t n = as_int(interp, eval(interp, s->e2), s->line, s->col, "writebits<> width");
             if (n < 0 || n > 64)
-                rt_error(interp, s->line, s->col, "writebits<> width must be 0..64");
+                codegen_error(interp, s->line, s->col, ERR_CODEGEN_WRITEBITS_WIDTH,
+                              ERR_MSG_CODEGEN_WRITEBITS_WIDTH);
             out_bits(&interp->out, (uint64_t)value, (int)n);
             return;
         }
@@ -157,14 +157,16 @@ static void emit_write(Interp *interp, Stmt *s) {
             int64_t value = as_int(interp, eval(interp, s->e1), s->line, s->col, "write<> value");
             int64_t n = as_int(interp, eval(interp, s->e2), s->line, s->col, "write<> width");
             if (n < 0 || n > 8)
-                rt_error(interp, s->line, s->col, "write<> width must be 0..8 bytes");
+                codegen_error(interp, s->line, s->col, ERR_CODEGEN_WRITE_WIDTH,
+                              ERR_MSG_CODEGEN_WRITE_WIDTH);
             if (n == 0) return;
             out_fixed(&interp->out, (uint64_t)value & out_mask((int)n), (int)n);
             return;
         }
 
         default:
-            rt_error(interp, s->line, s->col, "internal error: unknown write mode");
+            codegen_error(interp, s->line, s->col, ERR_CODEGEN_UNKNOWN_WRITE,
+                          ERR_MSG_CODEGEN_UNKNOWN_WRITE);
     }
 }
 
@@ -173,11 +175,13 @@ static void emit_fill(Interp *interp, Stmt *s) {
     Value bv = eval(interp, s->e2);
     int64_t count = as_int(interp, cv, s->line, s->col, "fill count");
     int64_t byte = as_int(interp, bv, s->line, s->col, "fill byte");
-    if (count < 0) rt_error(interp, s->line, s->col, "negative fill count");
+    if (count < 0)
+        codegen_error(interp, s->line, s->col, ERR_CODEGEN_NEG_FILL, ERR_MSG_CODEGEN_NEG_FILL);
     if ((uint64_t)count > (uint64_t)SIZE_MAX)
-        rt_error(interp, s->line, s->col, "fill count is too large");
+        codegen_error(interp, s->line, s->col, ERR_CODEGEN_FILL_TOO_LARGE,
+                      ERR_MSG_CODEGEN_FILL_TOO_LARGE);
     if (byte < 0 || byte > 255)
-        rt_error(interp, s->line, s->col, "fill byte must be 0..255");
+        codegen_error(interp, s->line, s->col, ERR_CODEGEN_FILL_BYTE, ERR_MSG_CODEGEN_FILL_BYTE);
     out_flush_bits(&interp->out);
     out_repeat(&interp->out, (unsigned char)byte, (size_t)count);
 }
@@ -185,34 +189,40 @@ static void emit_fill(Interp *interp, Stmt *s) {
 static void emit_pad(Interp *interp, Stmt *s) {
     int64_t target = as_int(interp, eval(interp, s->e1), s->line, s->col, "pad position");
     out_flush_bits(&interp->out);
-    if (target < 0) rt_error(interp, s->line, s->col, "negative pad position");
+    if (target < 0)
+        codegen_error(interp, s->line, s->col, ERR_CODEGEN_NEG_PAD, ERR_MSG_CODEGEN_NEG_PAD);
     if ((uint64_t)target > (uint64_t)interp->out.pos)
         out_move_to(&interp->out, (size_t)target);
 }
 
 static void emit_seek(Interp *interp, Stmt *s) {
     int64_t target = as_int(interp, eval(interp, s->e1), s->line, s->col, "seek position");
-    if (target < 0) rt_error(interp, s->line, s->col, "negative seek position");
+    if (target < 0)
+        codegen_error(interp, s->line, s->col, ERR_CODEGEN_NEG_SEEK, ERR_MSG_CODEGEN_NEG_SEEK);
     out_move_to(&interp->out, (size_t)target);
 }
 
 static void emit_skip(Interp *interp, Stmt *s) {
     int64_t n = as_int(interp, eval(interp, s->e1), s->line, s->col, "skip amount");
-    if (n < 0) rt_error(interp, s->line, s->col, "negative skip amount");
+    if (n < 0)
+        codegen_error(interp, s->line, s->col, ERR_CODEGEN_NEG_SKIP, ERR_MSG_CODEGEN_NEG_SKIP);
     if ((uint64_t)interp->out.pos + (uint64_t)n > (uint64_t)SIZE_MAX)
-        rt_error(interp, s->line, s->col, "skip would overflow the output position");
+        codegen_error(interp, s->line, s->col, ERR_CODEGEN_SKIP_OVERFLOW,
+                      ERR_MSG_CODEGEN_SKIP_OVERFLOW);
     out_move_to(&interp->out, interp->out.pos + (size_t)n);
 }
 
 static void emit_alignto(Interp *interp, Stmt *s) {
     int64_t a = as_int(interp, eval(interp, s->e1), s->line, s->col, "alignment");
-    if (a <= 0) rt_error(interp, s->line, s->col, "alignto<> alignment must be positive");
+    if (a <= 0)
+        codegen_error(interp, s->line, s->col, ERR_CODEGEN_ALIGN_POS, ERR_MSG_CODEGEN_ALIGN_POS);
     out_align_bits(&interp->out, (size_t)a);
 }
 
 static void emit_align(Interp *interp, Stmt *s) {
     int64_t a = as_int(interp, eval(interp, s->e1), s->line, s->col, "alignment");
-    if (a <= 0) rt_error(interp, s->line, s->col, "alignment must be positive");
+    if (a <= 0)
+        codegen_error(interp, s->line, s->col, ERR_CODEGEN_ALIGN_POS_GEN, ERR_MSG_CODEGEN_ALIGN_POS_GEN);
     out_flush_bits(&interp->out);
     size_t p = interp->out.pos;
     size_t rem = p % (size_t)a;
@@ -222,14 +232,15 @@ static void emit_align(Interp *interp, Stmt *s) {
 static void emit_embed(Interp *interp, Stmt *s) {
     Value pv = eval(interp, s->e1);
     if (pv.kind != V_BYTES)
-        rt_error(interp, s->line, s->col, "embed(...) requires a string path");
+        codegen_error(interp, s->line, s->col, ERR_CODEGEN_EMBED_PATH, ERR_MSG_CODEGEN_EMBED_PATH);
     if (memchr(pv.b.p, '\0', pv.b.n))
-        rt_error(interp, s->line, s->col, "embed path contains a NUL byte");
+        codegen_error(interp, s->line, s->col, ERR_CODEGEN_EMBED_NUL, ERR_MSG_CODEGEN_EMBED_NUL);
     char *path = xstrndup((const char *)pv.b.p, pv.b.n);
     size_t n = 0;
     unsigned char *buf = read_file_bytes(path, interp->source_path, &n);
     free(path);
-    if (!buf) rt_error(interp, s->line, s->col, "cannot load embedded resource");
+    if (!buf)
+        codegen_error(interp, s->line, s->col, ERR_CODEGEN_EMBED_LOAD, ERR_MSG_CODEGEN_EMBED_LOAD);
     out_flush_bits(&interp->out);
     out_write(&interp->out, buf, n);
     free(buf);
@@ -293,7 +304,8 @@ Value builtin_call(Interp *interp, Expr *e, bool *handled) {
 
     *handled = true;
     if (e->nargs != b->nparams)
-        rt_error(interp, e->line, e->col, "%s", b->arity_error);
+        runtime_error(interp, e->line, e->col, ERR_RUNTIME_BUILTIN_ARITY,
+                      ERR_MSG_RUNTIME_BUILTIN_ARITY, b->arity_error);
     if (!b->fn) return b->result;
     return b->fn(interp, e);
 }
@@ -302,7 +314,9 @@ Value builtin_meta(Interp *interp, Expr *e) {
     bool is_offset = keyword_lookup(e->name) == KW_OFFSET;
     int line = e->line, col = e->col;
     if (!e->a) {
-        if (is_offset) rt_error(interp, line, col, "offset() requires a region name");
+        if (is_offset)
+            runtime_error(interp, line, col, ERR_RUNTIME_OFFSET_REGION,
+                          ERR_MSG_RUNTIME_OFFSET_REGION);
         return vint((int64_t)interp->out.n);
     }
 
@@ -313,12 +327,14 @@ Value builtin_meta(Interp *interp, Expr *e) {
             Binding *b = lookup(interp, rn);
             if (b && b->v.kind == V_BYTES) {
                 if (is_offset)
-                    rt_error(interp, line, col, "'%s' is a bytes resource, not a region", rn);
+                    runtime_error(interp, line, col, ERR_RUNTIME_NOT_REGION,
+                                  ERR_MSG_RUNTIME_NOT_REGION, rn);
                 return vint((int64_t)b->v.b.n);
             }
 
             if (interp->pass == 0) return vint(0);
-            rt_error(interp, line, col, "unknown region or resource '%s'", rn);
+            runtime_error(interp, line, col, ERR_RUNTIME_UNKNOWN_REGION,
+                          ERR_MSG_RUNTIME_UNKNOWN_REGION, rn);
         }
 
         if (is_offset) {
@@ -329,22 +345,25 @@ Value builtin_meta(Interp *interp, Expr *e) {
     }
 
     Value v = eval(interp, e->a);
-    if (is_offset) rt_error(interp, line, col, "offset() requires a region name");
-    if (v.kind != V_BYTES) rt_error(interp, line, col, "size() requires a bytes value");
+    if (is_offset)
+        runtime_error(interp, line, col, ERR_RUNTIME_OFFSET_REGION, ERR_MSG_RUNTIME_OFFSET_REGION);
+    if (v.kind != V_BYTES)
+        runtime_error(interp, line, col, ERR_RUNTIME_SIZE_BYTES, ERR_MSG_RUNTIME_SIZE_BYTES);
     return vint((int64_t)v.b.n);
 }
 
 Value builtin_include(Interp *interp, Expr *e) {
     Value pv = eval(interp, e->a);
     if (pv.kind != V_BYTES)
-        rt_error(interp, e->line, e->col, "include(...) requires a string path");
+        codegen_error(interp, e->line, e->col, ERR_CODEGEN_INPUT_REQ, ERR_MSG_CODEGEN_INPUT_REQ);
     char *path = xstrndup((const char *)pv.b.p, pv.b.n);
     if (memchr(pv.b.p, '\0', pv.b.n))
-        rt_error(interp, e->line, e->col, "include path contains a NUL byte");
+        codegen_error(interp, e->line, e->col, ERR_CODEGEN_INPUT_NUL, ERR_MSG_CODEGEN_INPUT_NUL);
     size_t n = 0;
     unsigned char *buf = read_file_bytes(path, interp->source_path, &n);
     free(path);
-    if (!buf) rt_error(interp, e->line, e->col, "cannot load included resource");
+    if (!buf)
+        codegen_error(interp, e->line, e->col, ERR_CODEGEN_INPUT_LOAD, ERR_MSG_CODEGEN_INPUT_LOAD);
     interp->in = buf;
     interp->in_n = n;
     interp->in_pos = 0;
@@ -356,7 +375,7 @@ Value builtin_include(Interp *interp, Expr *e) {
 Value builtin_read_bytes(Interp *interp, Expr *e) {
     int64_t n = as_int(interp, eval(interp, e->a), e->line, e->col, "read<> width");
     if (n < 1 || n > 8)
-        rt_error(interp, e->line, e->col, "read<> width must be 1..8 bytes");
+        codegen_error(interp, e->line, e->col, ERR_CODEGEN_READ_WIDTH, ERR_MSG_CODEGEN_READ_WIDTH);
 
     return vint(read_fixed(interp, (int)n, e->line, e->col));
 }
@@ -364,7 +383,8 @@ Value builtin_read_bytes(Interp *interp, Expr *e) {
 Value builtin_read_bits(Interp *interp, Expr *e) {
     int64_t n = as_int(interp, eval(interp, e->a), e->line, e->col, "readbits<> width");
     if (n < 0 || n > 64)
-        rt_error(interp, e->line, e->col, "readbits<> width must be 0..64");
+        codegen_error(interp, e->line, e->col, ERR_CODEGEN_READBITS_WIDTH,
+                      ERR_MSG_CODEGEN_READBITS_WIDTH);
 
     return vint(read_bits(interp, (int)n, e->line, e->col));
 }

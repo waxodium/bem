@@ -9,8 +9,7 @@ void out_ensure(Output *o, size_t need) {
 
     while (nc < need) {
         if (nc > SIZE_MAX / 2) {
-            fprintf(stderr, "bem: output too large\n");
-            exit(1);
+            error_exit(ERR_LIMIT_OUTPUT, ERR_MSG_LIMIT_OUTPUT);
         }
 
         nc *= 2;
@@ -33,8 +32,7 @@ void out_byte(Output *o, unsigned b) {
 void out_write(Output *o, const unsigned char *data, size_t n) {
     if (n == 0) return;
     if (n > SIZE_MAX - o->pos) {
-        fprintf(stderr, "bem: output too large\n");
-        exit(1);
+        error_exit(ERR_LIMIT_OUTPUT, ERR_MSG_LIMIT_OUTPUT);
     }
 
     size_t end = o->pos + n;
@@ -50,8 +48,7 @@ void out_write(Output *o, const unsigned char *data, size_t n) {
 void out_repeat(Output *o, unsigned char byte, size_t n) {
     if (n == 0) return;
     if (n > SIZE_MAX - o->pos) {
-        fprintf(stderr, "bem: output too large\n");
-        exit(1);
+        error_exit(ERR_LIMIT_OUTPUT, ERR_MSG_LIMIT_OUTPUT);
     }
 
     size_t end = o->pos + n;
@@ -140,7 +137,7 @@ char *out_default_path(const char *source) {
 bool out_save(const Output *o, const char *path) {
     FILE *f = fopen(path, "wb");
     if (!f) {
-        fprintf(stderr, "bem: cannot create '%s': %s\n", path, strerror(errno));
+        io_error(path, ERR_IO_CREATE_FILE, ERR_MSG_IO_CREATE_FILE, path, strerror(errno));
         return false;
     }
 
@@ -154,7 +151,7 @@ bool out_save(const Output *o, const char *path) {
     }
 
     if (!ok) {
-        fprintf(stderr, "bem: error writing '%s'\n", path);
+        io_error(path, ERR_IO_WRITE_FILE, ERR_MSG_IO_WRITE_FILE, path);
     }
 
     return ok;

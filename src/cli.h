@@ -28,16 +28,6 @@ Value vbytes(unsigned char *p, size_t n) {
     return v;
 }
 
-void rt_error(Interp *interp, int line, int col, const char *fmt, ...) {
-    va_list ap;
-    fprintf(stderr, "bem: %s:%d:%d: error: ", interp->source_path, line, col);
-    va_start(ap, fmt);
-    vfprintf(stderr, fmt, ap);
-    va_end(ap);
-    fputc('\n', stderr);
-    longjmp(interp->jb, 1);
-}
-
 Binding *lookup(Interp *interp, const char *name) {
     for (Scope *s = interp->scope; s; s = s->parent)
         for (Binding *b = s->vars; b; b = b->next)
@@ -59,20 +49,20 @@ static Region *find_cur_region(Interp *interp, const char *name) {
 
 int64_t as_int(Interp *interp, Value v, int line, int col, const char *what) {
     if (v.kind == V_BYTES)
-        rt_error(interp, line, col, "%s requires an integer, got bytes", what);
+        runtime_error(interp, line, col, ERR_RUNTIME_REQ_INT, ERR_MSG_RUNTIME_REQ_INT, what);
     return v.i;
 }
 
 static void require_int(Interp *interp, Value v, int line, int col, const char *what) {
     if (v.kind == V_BYTES)
-        rt_error(interp, line, col, "%s requires an integer, got bytes", what);
+        runtime_error(interp, line, col, ERR_RUNTIME_REQ_INT, ERR_MSG_RUNTIME_REQ_INT, what);
 }
 
 static Value coerce(Interp *interp, Value v, Type ty, int line, int col) {
     switch (ty.kind) {
         case TY_BYTES:
             if (v.kind != V_BYTES)
-                rt_error(interp, line, col, "expected a bytes value");
+                runtime_error(interp, line, col, ERR_RUNTIME_REQ_BYTES, ERR_MSG_RUNTIME_REQ_BYTES);
             return v;
         case TY_BOOL:
             require_int(interp, v, line, col, "bool");
@@ -139,21 +129,26 @@ static Value eval_binary(Interp *interp, Expr *e) {
         case SYM_MINUS:   return vint((int64_t)((uint64_t)a - (uint64_t)b));
         case SYM_STAR:    return vint((int64_t)((uint64_t)a * (uint64_t)b));
         case SYM_SLASH:
-            if (b == 0) rt_error(interp, line, col, "division by zero");
-            if (a == INT64_MIN && b == -1) rt_error(interp, line, col, "integer overflow");
+            if (b == 0)
+                runtime_error(interp, line, col, ERR_RUNTIME_DIVISION_ZERO, ERR_MSG_RUNTIME_DIVISION_ZERO);
+            if (a == INT64_MIN && b == -1)
+                runtime_error(interp, line, col, ERR_RUNTIME_INT_OVERFLOW, ERR_MSG_RUNTIME_INT_OVERFLOW);
             return vint(a / b);
         case SYM_PERCENT:
-            if (b == 0) rt_error(interp, line, col, "modulo by zero");
+            if (b == 0)
+                runtime_error(interp, line, col, ERR_RUNTIME_MODULO_ZERO, ERR_MSG_RUNTIME_MODULO_ZERO);
             if (a == INT64_MIN && b == -1) return vint(0);
             return vint(a % b);
         case SYM_AMP:     return vint(a & b);
         case SYM_PIPE:    return vint(a | b);
         case SYM_CARET:   return vint(a ^ b);
         case SYM_SHL:
-            if (b < 0 || b > 63) rt_error(interp, line, col, "shift count out of range");
+            if (b < 0 || b > 63)
+                runtime_error(interp, line, col, ERR_RUNTIME_SHIFT_COUNT, ERR_MSG_RUNTIME_SHIFT_COUNT);
             return vint((int64_t)((uint64_t)a << (unsigned)b));
         case SYM_SHR:
-            if (b < 0 || b > 63) rt_error(interp, line, col, "shift count out of range");
+            if (b < 0 || b > 63)
+                runtime_error(interp, line, col, ERR_RUNTIME_SHIFT_COUNT, ERR_MSG_RUNTIME_SHIFT_COUNT);
             return vint((int64_t)((uint64_t)a >> (unsigned)b));
         case SYM_EQ:      return vbool(a == b);
         case SYM_NE:      return vbool(a != b);
@@ -162,7 +157,7 @@ static Value eval_binary(Interp *interp, Expr *e) {
         case SYM_LE:      return vbool(a <= b);
         case SYM_GE:      return vbool(a >= b);
         default:
-            rt_error(interp, line, col, "internal error: unknown binary operator");
+            runtime_error(interp, line, col, ERR_RUNTIME_INTERNAL, ERR_MSG_RUNTIME_INTERNAL, "binary");
             return vint(0);
     }
 }
@@ -176,14 +171,14 @@ static Value eval_unary(Interp *interp, Expr *e) {
         case SYM_PLUS:  return vint(x);
         case SYM_MINUS: return vint((int64_t)(0ULL - (uint64_t)x));
         default:
-            rt_error(interp, e->line, e->col, "internal error: unknown unary operator");
+            runtime_error(interp, e->line, e->col, ERR_RUNTIME_INTERNAL, ERR_MSG_RUNTIME_INTERNAL, "unary");
             return vint(0);
     }
 }
 
 void need_input(Interp *interp, int line, int col) {
     if (!interp->has_input)
-        rt_error(interp, line, col, "read operation without an input resource (use include(...) first)");
+        runtime_error(interp, line, col, ERR_RUNTIME_NO_INPUT, ERR_MSG_RUNTIME_NO_INPUT);
 }
 
 int64_t read_fixed(Interp *interp, int width, int line, int col) {
@@ -194,8 +189,8 @@ int64_t read_fixed(Interp *interp, int width, int line, int col) {
     }
 
     if (interp->in_pos + (size_t)width > interp->in_n)
-        rt_error(interp, line, col, "read past end of input resource (%zu bytes left)",
-                 interp->in_n - interp->in_pos);
+        runtime_error(interp, line, col, ERR_RUNTIME_READ_EOF_BYTES, ERR_MSG_RUNTIME_READ_EOF_BYTES,
+                      interp->in_n - interp->in_pos);
     uint64_t v = 0;
     if (interp->out.little) {
         for (int i = 0; i < width; i++)
@@ -213,8 +208,8 @@ int64_t read_bits(Interp *interp, int nbits, int line, int col) {
     need_input(interp, line, col);
     size_t bit_pos = interp->in_pos * 8 + interp->in_bit;
     if (bit_pos + (size_t)nbits > interp->in_n * 8)
-        rt_error(interp, line, col, "read past end of input resource (%zu bits left)",
-                 interp->in_n * 8 - bit_pos);
+        runtime_error(interp, line, col, ERR_RUNTIME_READ_EOF_BITS, ERR_MSG_RUNTIME_READ_EOF_BITS,
+                      interp->in_n * 8 - bit_pos);
     uint64_t v = 0;
     for (int i = 0; i < nbits; i++) {
         unsigned byte = interp->in[interp->in_pos];
@@ -231,10 +226,11 @@ int64_t read_bits(Interp *interp, int nbits, int line, int col) {
 
 static Value call_function(Interp *interp, Expr *e, Fn *fn) {
     if (e->nargs != fn->nparams)
-        rt_error(interp, e->line, e->col, "function '%s' expects %zu argument(s), got %zu",
-                 fn->name, fn->nparams, e->nargs);
+        runtime_error(interp, e->line, e->col, ERR_RUNTIME_FUNC_ARGS, ERR_MSG_RUNTIME_FUNC_ARGS,
+                      fn->name, fn->nparams, e->nargs);
     if (interp->depth >= MAX_CALL_DEPTH)
-        rt_error(interp, e->line, e->col, "call depth limit exceeded (recursion?)");
+        runtime_error(interp, e->line, e->col, ERR_RUNTIME_RECURSION_LIMIT,
+                      ERR_MSG_RUNTIME_RECURSION_LIMIT);
     size_t arg_count = fn->nparams;
     if (arg_count == 0) {
         arg_count = 1;
@@ -293,7 +289,9 @@ Value eval(Interp *interp, Expr *e) {
         case E_BYTES:  return vbytes(e->data, e->ndata);
         case E_IDENT: {
             Binding *b = lookup(interp, e->name);
-            if (!b) rt_error(interp, e->line, e->col, "undefined variable '%s'", e->name);
+            if (!b)
+                runtime_error(interp, e->line, e->col, ERR_RUNTIME_UNDEF_VAR,
+                              ERR_MSG_RUNTIME_UNDEF_VAR, e->name);
             return b->v;
         }
 
@@ -309,11 +307,11 @@ Value eval(Interp *interp, Expr *e) {
             Value base = eval(interp, e->a);
             Value idx = eval(interp, e->b);
             if (base.kind != V_BYTES)
-                rt_error(interp, e->line, e->col, "indexing requires a bytes value");
+                runtime_error(interp, e->line, e->col, ERR_RUNTIME_INDEX_BYTES, ERR_MSG_RUNTIME_INDEX_BYTES);
             int64_t i = as_int(interp, idx, e->line, e->col, "index");
             if (i < 0 || (uint64_t)i >= (uint64_t)base.b.n)
-                rt_error(interp, e->line, e->col, "index %lld out of range (0..%zu)",
-                         (long long)i, base.b.n);
+                runtime_error(interp, e->line, e->col, ERR_RUNTIME_INDEX_OUT_RANGE,
+                              ERR_MSG_RUNTIME_INDEX_OUT_RANGE, (long long)i, base.b.n);
             return vint((int64_t)base.b.p[i]);
         }
 
@@ -322,12 +320,12 @@ Value eval(Interp *interp, Expr *e) {
             Value lo = eval(interp, e->b);
             Value hi = eval(interp, e->c);
             if (base.kind != V_BYTES)
-                rt_error(interp, e->line, e->col, "slicing requires a bytes value");
+                runtime_error(interp, e->line, e->col, ERR_RUNTIME_SLICE_BYTES, ERR_MSG_RUNTIME_SLICE_BYTES);
             int64_t a = as_int(interp, lo, e->line, e->col, "slice start");
             int64_t b = as_int(interp, hi, e->line, e->col, "slice end");
             if (a < 0 || b < a || (uint64_t)b > (uint64_t)base.b.n)
-                rt_error(interp, e->line, e->col, "slice [%lld:%lld] out of range (0..%zu)",
-                         (long long)a, (long long)b, base.b.n);
+                runtime_error(interp, e->line, e->col, ERR_RUNTIME_SLICE_OUT_RANGE,
+                              ERR_MSG_RUNTIME_SLICE_OUT_RANGE, (long long)a, (long long)b, base.b.n);
             unsigned char *buf = xmalloc((size_t)(b - a) + 1);
             memcpy(buf, base.b.p + a, (size_t)(b - a));
             return vbytes(buf, (size_t)(b - a));
@@ -339,12 +337,14 @@ Value eval(Interp *interp, Expr *e) {
             if (handled) return v;
             Fn *fn = interp->fns;
             while (fn && strcmp(fn->name, e->name)) fn = fn->next;
-            if (!fn) rt_error(interp, e->line, e->col, "undefined function '%s'", e->name);
+            if (!fn)
+                runtime_error(interp, e->line, e->col, ERR_RUNTIME_UNDEF_FUNC,
+                              ERR_MSG_RUNTIME_UNDEF_FUNC, e->name);
             return call_function(interp, e, fn);
         }
 
         default:
-            rt_error(interp, e->line, e->col, "internal error: unknown expression");
+            runtime_error(interp, e->line, e->col, ERR_RUNTIME_UNKNOWN_EXPR, ERR_MSG_RUNTIME_UNKNOWN_EXPR);
             return vint(0);
     }
 }
@@ -367,9 +367,8 @@ static void exec_if(Interp *interp, Stmt *s) {
 
 static void exec_loop_body(Interp *interp, Stmt *s) {
     if (++interp->steps > MAX_ITERATIONS)
-        rt_error(interp, s->line, s->col,
-                 "loop iteration limit (%lld) exceeded - infinite compile-time loop?",
-                 (long long)MAX_ITERATIONS);
+        runtime_error(interp, s->line, s->col, ERR_RUNTIME_ITERATION_LIMIT,
+                      ERR_MSG_RUNTIME_ITERATION_LIMIT, (long long)MAX_ITERATIONS);
     Scope sc;
     sc.parent = interp->scope;
     sc.vars = NULL;
@@ -393,7 +392,7 @@ static Value apply_assign(Interp *interp, Stmt *s, Binding *b, Value rhs) {
     if (s->op == SYM_ASSIGN) {
         if (b->type.kind == TY_BYTES) {
             if (rhs.kind != V_BYTES)
-                rt_error(interp, s->line, s->col, "cannot assign an integer to bytes");
+                runtime_error(interp, s->line, s->col, ERR_RUNTIME_ASSIGN_INT, ERR_MSG_RUNTIME_ASSIGN_INT);
             return rhs;
         }
 
@@ -408,12 +407,18 @@ static Value apply_assign(Interp *interp, Stmt *s, Binding *b, Value rhs) {
         case SYM_MINUS_EQ:   r = (int64_t)((uint64_t)x - (uint64_t)y); break;
         case SYM_STAR_EQ:    r = (int64_t)((uint64_t)x * (uint64_t)y); break;
         case SYM_SLASH_EQ:
-            if (y == 0) rt_error(interp, s->line, s->col, "division by zero");
-            if (x == INT64_MIN && y == -1) rt_error(interp, s->line, s->col, "integer overflow");
+            if (y == 0)
+                runtime_error(interp, s->line, s->col, ERR_RUNTIME_DIVISION_ZERO,
+                              ERR_MSG_RUNTIME_DIVISION_ZERO);
+            if (x == INT64_MIN && y == -1)
+                runtime_error(interp, s->line, s->col, ERR_RUNTIME_INT_OVERFLOW,
+                              ERR_MSG_RUNTIME_INT_OVERFLOW);
             r = x / y;
             break;
         case SYM_PERCENT_EQ:
-            if (y == 0) rt_error(interp, s->line, s->col, "modulo by zero");
+            if (y == 0)
+                runtime_error(interp, s->line, s->col, ERR_RUNTIME_MODULO_ZERO,
+                              ERR_MSG_RUNTIME_MODULO_ZERO);
             if (x == INT64_MIN && y == -1) {
                 r = 0;
             } else {
@@ -425,15 +430,20 @@ static Value apply_assign(Interp *interp, Stmt *s, Binding *b, Value rhs) {
         case SYM_PIPE_EQ:    r = x | y; break;
         case SYM_CARET_EQ:   r = x ^ y; break;
         case SYM_SHL_EQ:
-            if (y < 0 || y > 63) rt_error(interp, s->line, s->col, "shift count out of range");
+            if (y < 0 || y > 63)
+                runtime_error(interp, s->line, s->col, ERR_RUNTIME_SHIFT_COUNT,
+                              ERR_MSG_RUNTIME_SHIFT_COUNT);
             r = (int64_t)((uint64_t)x << (unsigned)y);
             break;
         case SYM_SHR_EQ:
-            if (y < 0 || y > 63) rt_error(interp, s->line, s->col, "shift count out of range");
+            if (y < 0 || y > 63)
+                runtime_error(interp, s->line, s->col, ERR_RUNTIME_SHIFT_COUNT,
+                              ERR_MSG_RUNTIME_SHIFT_COUNT);
             r = (int64_t)((uint64_t)x >> (unsigned)y);
             break;
         default:
-            rt_error(interp, s->line, s->col, "internal error: unknown assignment operator");
+            runtime_error(interp, s->line, s->col, ERR_RUNTIME_INTERNAL, ERR_MSG_RUNTIME_INTERNAL,
+                          "assignment");
             r = 0;
     }
 
@@ -468,9 +478,12 @@ static void exec_stmt(Interp *interp, Stmt *s) {
             break;
         case S_ASSIGN: {
             Binding *b = lookup(interp, s->name);
-            if (!b) rt_error(interp, s->line, s->col, "undefined variable '%s'", s->name);
+            if (!b)
+                runtime_error(interp, s->line, s->col, ERR_RUNTIME_UNDEF_VAR,
+                              ERR_MSG_RUNTIME_UNDEF_VAR, s->name);
             if (b->is_const)
-                rt_error(interp, s->line, s->col, "cannot assign to constant '%s'", s->name);
+                runtime_error(interp, s->line, s->col, ERR_RUNTIME_CONST_ASSIGN,
+                              ERR_MSG_RUNTIME_CONST_ASSIGN, s->name);
             Value rhs = eval(interp, s->e1);
             b->v = apply_assign(interp, s, b, rhs);
             break;
@@ -482,7 +495,9 @@ static void exec_stmt(Interp *interp, Stmt *s) {
         case S_REPEAT: {
             Value nv = eval(interp, s->e1);
             int64_t n = as_int(interp, nv, s->e1->line, s->e1->col, "repeat count");
-            if (n < 0) rt_error(interp, s->e1->line, s->e1->col, "negative repeat count");
+            if (n < 0)
+                runtime_error(interp, s->e1->line, s->e1->col, ERR_RUNTIME_NEG_REPEAT,
+                              ERR_MSG_RUNTIME_NEG_REPEAT);
             for (int64_t i = 0; i < n && !interp->returning; i++) exec_loop_body(interp, s);
             break;
         }
@@ -531,7 +546,8 @@ static void exec_stmt(Interp *interp, Stmt *s) {
         case S_ALIGNTO:
         case S_EMBED:
             if (!stmt_emit_run(interp, s))
-                rt_error(interp, s->line, s->col, "internal error: unknown statement");
+                runtime_error(interp, s->line, s->col, ERR_RUNTIME_UNKNOWN_STMT,
+                              ERR_MSG_RUNTIME_UNKNOWN_STMT);
             break;
 
         case S_OUTPUT: {
@@ -546,9 +562,11 @@ static void exec_stmt(Interp *interp, Stmt *s) {
             break;
         case S_REGION: {
             if (find_cur_region(interp, s->name))
-                rt_error(interp, s->line, s->col, "region '%s' declared twice", s->name);
+                runtime_error(interp, s->line, s->col, ERR_RUNTIME_DUP_REGION,
+                              ERR_MSG_RUNTIME_DUP_REGION, s->name);
             if (interp->ncur >= MAX_REGIONS)
-                rt_error(interp, s->line, s->col, "too many regions (max %d)", MAX_REGIONS);
+                runtime_error(interp, s->line, s->col, ERR_RUNTIME_TOO_MANY_REGIONS,
+                              ERR_MSG_RUNTIME_TOO_MANY_REGIONS, MAX_REGIONS);
             out_flush_bits(&interp->out);
             int64_t start = (int64_t)interp->out.pos;
             Scope sc;
@@ -569,8 +587,8 @@ static void exec_stmt(Interp *interp, Stmt *s) {
         case S_EXPR: {
             Value v = eval(interp, s->e1);
             if (v.kind == V_BYTES)
-                rt_error(interp, s->line, s->col,
-                         "expression statement produces bytes; use writebytes/embed/write");
+                runtime_error(interp, s->line, s->col, ERR_RUNTIME_BYTES_EXPR,
+                              ERR_MSG_RUNTIME_BYTES_EXPR);
             break;
         }
 
@@ -586,7 +604,8 @@ static void exec_stmt(Interp *interp, Stmt *s) {
         }
 
         default:
-            rt_error(interp, s->line, s->col, "internal error: unknown statement");
+            runtime_error(interp, s->line, s->col, ERR_RUNTIME_UNKNOWN_STMT,
+                          ERR_MSG_RUNTIME_UNKNOWN_STMT);
     }
 }
 
@@ -610,138 +629,78 @@ static bool same_regions(Interp *interp) {
     return true;
 }
 
-static void usage(FILE *f) {
-    fprintf(f,
-        "Usage: bem [options] <source.bem>\n"
-        "\n"
-        "Options:\n"
-        "  -o, --output FILE   Write the binary to FILE (overrides 'output')\n"
-        "  -interp, --check         Parse and evaluate, but do not write output\n"
-        "  -t, --tokens        Dump lexer tokens\n"
-        "  -h, --help          Show this help\n"
-        "  -V, --version       Show version\n");
-}
+static char *lex_source(const char *path, Lexer *lx) {
+    size_t got = 0;
+    char *src = (char *)read_source_file(path, &got);
+    if (!src) return NULL;
+    src[got] = '\0';
 
-typedef struct {
-    const char *source;
-    const char *out_path;
-    bool check;
-    bool dump_tokens;
-} Options;
-
-static bool parse_options(int argc, char **argv, Options *o) {
-    memset(o, 0, sizeof *o);
-    for (int i = 1; i < argc; i++) {
-        const char *a = argv[i];
-        if (!strcmp(a, "-h") || !strcmp(a, "--help")) {
-            usage(stdout);
-            exit(0);
-        }
-
-        if (!strcmp(a, "-V") || !strcmp(a, "--version")) {
-            printf("bem 0.4.0 (musl static build)\n");
-            exit(0);
-        }
-
-        if (!strcmp(a, "-c") || !strcmp(a, "--check")) {
-            o->check = true;
-            continue;
-        }
-
-        if (!strcmp(a, "-t") || !strcmp(a, "--tokens")) {
-            o->dump_tokens = true;
-            continue;
-        }
-
-        if (!strcmp(a, "-o") || !strcmp(a, "--output")) {
-            if (i + 1 >= argc) {
-                fprintf(stderr, "bem: %s requires an argument\n", a);
-                return false;
-            }
-
-            o->out_path = argv[++i];
-            continue;
-        }
-
-        if (a[0] == '-' && a[1] != '\0') {
-            fprintf(stderr, "bem: unknown option '%s'\n", a);
-            return false;
-        }
-
-        if (o->source) {
-            fprintf(stderr, "bem: only one input file is accepted\n");
-            return false;
-        }
-
-        o->source = a;
+    memset(lx, 0, sizeof *lx);
+    lx->src = src;
+    lx->len = got;
+    lx->line = 1;
+    lx->col = 1;
+    lx->path = path;
+    if (!lex_all(lx)) {
+        free(src);
+        free(lx->toks);
+        return NULL;
     }
 
-    if (!o->source) {
-        fprintf(stderr, "bem: no input file specified (try --help)\n");
-        return false;
-    }
-
-    return true;
+    return src;
 }
 
 static void dump_tokens(const Lexer *lx) {
     for (size_t i = 0; i < lx->n; i++) {
         const Token *t = &lx->toks[i];
-        fprintf(stderr, "%4d:%-3d %-7s ", t->line, t->col, token_kind_name(t->kind));
+        bem_err("%4d:%-3d %-7s ", t->line, t->col, token_kind_name(t->kind));
         if (t->kind == TK_IDENT) {
-            fprintf(stderr, "%s", t->text);
+            bem_err("%s", t->text);
         } else if (t->kind == TK_INT) {
-            fprintf(stderr, "%lld", (long long)t->ival);
+            bem_err("%lld", (long long)t->ival);
         } else if (t->kind == TK_STRING || t->kind == TK_BYTES) {
-            fputc('"', stderr);
+            bem_err("\"");
             for (size_t k = 0; k < t->ndata; k++) {
                 unsigned char ch = t->data[k];
-                if (ch >= 32 && ch < 127) fputc(ch, stderr);
-                else fprintf(stderr, "\\x%02X", ch);
+                if (ch >= 32 && ch < 127) bem_err("%c", ch);
+                else bem_err("\\x%02X", ch);
             }
 
-            fputc('"', stderr);
+            bem_err("\"");
         } else if (t->kind == TK_SYM) {
             for (size_t k = 0; k < NSYMS; k++)
-                if (SYMS[k].sym == t->sym) fprintf(stderr, "%s", SYMS[k].text);
+                if (SYMS[k].sym == t->sym) bem_err("%s", SYMS[k].text);
         }
 
-        fputc('\n', stderr);
+        bem_err("\n");
     }
 }
 
-static int bem_cli(int argc, char **argv) {
-    Options opt;
-    if (!parse_options(argc, argv, &opt)) return 2;
-
-    size_t got = 0;
-    char *src = (char *)read_source_file(opt.source, &got);
-    if (!src) return 1;
-    src[got] = '\0';
-
+static int cmd_token(const char *source) {
     Lexer lx;
-    memset(&lx, 0, sizeof lx);
-    lx.src = src;
-    lx.len = got;
-    lx.line = 1;
-    lx.col = 1;
-    lx.path = opt.source;
-    if (!lex_all(&lx)) {
-        free(src);
-        return 1;
-    }
+    char *src = lex_source(source, &lx);
+    if (!src) return 1;
+    dump_tokens(&lx);
+    free(src);
+    free(lx.toks);
+    return 0;
+}
 
-    if (opt.dump_tokens) dump_tokens(&lx);
+static int cmd_build(const char *source) {
+    Lexer lx;
+    char *src = lex_source(source, &lx);
+    if (!src) return 1;
 
     Parser p;
     memset(&p, 0, sizeof p);
     p.t = lx.toks;
     p.n = lx.n;
-    p.path = opt.source;
+    p.path = source;
     StmtList prog;
     memset(&prog, 0, sizeof prog);
     if (setjmp(p.jb)) {
         free(src);
+        free(lx.toks);
         ast_arena_free();
         return 1;
     }
@@ -751,11 +710,12 @@ static int bem_cli(int argc, char **argv) {
     Interp interp;
     memset(&interp, 0, sizeof interp);
     interp.fns = p.fns;
-    interp.source_path = opt.source;
+    interp.source_path = source;
     interp.out.little = true;
     interp.ret = vint(0);
     if (setjmp(interp.jb)) {
         free(src);
+        free(lx.toks);
         ast_arena_free();
         return 1;
     }
@@ -781,29 +741,63 @@ static int bem_cli(int argc, char **argv) {
         interp.nprev = interp.ncur;
         memcpy(interp.prev, interp.cur, interp.ncur * sizeof(interp.prev[0]));
         if (pass == MAX_PASSES - 1)
-            fprintf(stderr, "bem: warning: region layout did not converge after %d passes\n",
-                    MAX_PASSES);
+            error_warn(ERR_INTERNAL_CONSISTENCY, ERR_MSG_WARN_REGION_CONVERGE, MAX_PASSES);
     }
 
     int rc = 0;
-    if (!opt.check) {
-        const char *out_path = opt.out_path;
-        char *derived = NULL;
-        if (!out_path && interp.output_path) out_path = interp.output_path;
-        if (!out_path) {
-            derived = out_default_path(opt.source);
-            out_path = derived;
-        }
-
-        if (!out_save(&interp.out, out_path)) rc = 1;
-        free(derived);
+    const char *out_path = interp.output_path;
+    char *derived = NULL;
+    if (!out_path) {
+        derived = out_default_path(source);
+        out_path = derived;
     }
 
+    if (!out_save(&interp.out, out_path)) rc = 1;
+    free(derived);
+
     free(src);
+    free(lx.toks);
     free(interp.out.data);
     free(interp.output_path);
     ast_arena_free();
     return rc;
 }
 
-#endif /* BEM_CLI_H */
+static int bem_cli(int argc, char **argv) {
+    if (argc < 2) {
+        cli_usage();
+        return 2;
+    }
+
+    const char *command = argv[1];
+    if (!strcmp(command, "help")) {
+        cli_usage();
+        return 0;
+    }
+
+    if (!strcmp(command, "version")) {
+        cli_version();
+        return 0;
+    }
+
+    bool build = !strcmp(command, "build");
+    if (!build && strcmp(command, "token")) {
+        cli_error("unknown command '%s' (try 'bem help')", command);
+        return 2;
+    }
+
+    if (argc < 3) {
+        cli_error("'%s' requires a source file (try 'bem help')", command);
+        return 2;
+    }
+
+    if (argc > 3) {
+        cli_error("'%s' accepts only one source file", command);
+        return 2;
+    }
+
+    if (build) return cmd_build(argv[2]);
+    return cmd_token(argv[2]);
+}
+
+#endif

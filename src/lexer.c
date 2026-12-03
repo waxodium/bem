@@ -47,13 +47,11 @@ static void lex_push(Lexer *l, Token t) {
     l->toks[l->n++] = t;
 }
 
-static void lex_error(Lexer *l, int line, int col, const char *fmt, ...) {
+static void lex_fail(Lexer *l, int line, int col, enum ErrorCode code, const char *fmt, ...) {
     va_list ap;
-    fprintf(stderr, "bem: %s:%d:%d: error: ", l->path, line, col);
     va_start(ap, fmt);
-    vfprintf(stderr, fmt, ap);
+    lex_verror(l->path, line, col, code, fmt, ap);
     va_end(ap);
-    fputc('\n', stderr);
     l->errors++;
 }
 
@@ -114,7 +112,7 @@ static void lex_literal(Lexer *l, TokKind kind, int line, int col) {
         char c = lex_peek(l);
         if (c == '\0') {
             free(buf);
-            lex_error(l, line, col, "unterminated literal");
+            lex_fail(l, line, col, ERR_LEX_UNTERMINATED_LITERAL, ERR_MSG_LEX_UNTERMINATED_LITERAL);
             return;
         }
 
@@ -125,7 +123,7 @@ static void lex_literal(Lexer *l, TokKind kind, int line, int col) {
 
         if (c == '\n' || c == '\r') {
             free(buf);
-            lex_error(l, line, col, "newline in literal");
+            lex_fail(l, line, col, ERR_LEX_NEWLINE_IN_LITERAL, ERR_MSG_LEX_NEWLINE_IN_LITERAL);
             return;
         }
 
@@ -141,7 +139,7 @@ static void lex_literal(Lexer *l, TokKind kind, int line, int col) {
                 case '\\': out = '\\'; break;
                 case '"':  out = '"';  break;
                 default:
-                    lex_error(l, l->line, l->col, "unknown escape '\\%c'", e);
+                    lex_fail(l, l->line, l->col, ERR_LEX_UNKNOWN_ESCAPE, ERR_MSG_LEX_UNKNOWN_ESCAPE, e);
                     free(buf);
                     lex_skip_literal(l);
                     return;
@@ -206,17 +204,17 @@ static void lex_number(Lexer *l, int line, int col) {
     }
 
     if (!any) {
-        lex_error(l, line, col, "invalid integer literal");
+        lex_fail(l, line, col, ERR_LEX_INVALID_INT_LITERAL, ERR_MSG_LEX_INVALID_INT_LITERAL);
         return;
     }
 
     if (overflow || (base == 10 && value > (uint64_t)INT64_MAX)) {
-        lex_error(l, line, col, "integer literal out of range");
+        lex_fail(l, line, col, ERR_LEX_INT_LITERAL_OUT_OF_RANGE, ERR_MSG_LEX_INT_LITERAL_OUT_OF_RANGE);
         return;
     }
 
     if (id_cont(lex_peek(l))) {
-        lex_error(l, line, col, "invalid suffix on integer literal");
+        lex_fail(l, line, col, ERR_LEX_INVALID_SUFFIX, ERR_MSG_LEX_INVALID_SUFFIX);
         return;
     }
 
@@ -258,7 +256,7 @@ bool lex_all(Lexer *l) {
                 lex_take(l);
             }
 
-            if (!closed) lex_error(l, line, col, "unterminated block comment");
+            if (!closed) lex_fail(l, line, col, ERR_LEX_UNTERMINATED_COMMENT, ERR_MSG_LEX_UNTERMINATED_COMMENT);
             continue;
         }
 
@@ -310,7 +308,7 @@ bool lex_all(Lexer *l) {
         }
 
         if (matched) continue;
-        lex_error(l, line, col, "unexpected character '%c' (0x%02X)", c,
+        lex_fail(l, line, col, ERR_LEX_UNEXPECTED_CHAR, ERR_MSG_LEX_UNEXPECTED_CHAR, c,
                   (unsigned)(unsigned char)c);
         lex_take(l);
     }

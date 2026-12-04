@@ -1,15 +1,3 @@
-/*
-
-    Bem Shared Compiler Headers:
-        lexer.c     source text > tokens
-        parser.c    tokens > syntax tree
-        keyword.c   keyword table consulted by parser and evaluator
-        cli.h       command-line engine
-        func.c      builtin registry: expression builtins and emitters
-        out.c       final compilation
-        read.c      source file inclusions
-    
-*/
 #ifndef BEM_H
 #define BEM_H
 
@@ -216,12 +204,29 @@ typedef struct {
     size_t n, cap;
 } StmtList;
 
+typedef struct Dep Dep;
+struct Dep {
+    char *path;
+    StmtList prog;
+    Fn *fns;
+    bool inert;
+    bool required;
+    bool visiting;
+    bool fns_registered;
+    bool owns_prog;
+    Dep *next;
+};
+
 typedef struct {
     Token *t;
     size_t n;
     size_t at;
     const char *path;
     Fn *fns;
+    bool root;
+    bool nested;
+    bool started;
+    bool saw_output;
     jmp_buf jb;
 } Parser;
 
@@ -255,6 +260,10 @@ void out_fixed(Output *o, uint64_t v, int width);
 bool out_save(const Output *o, const char *path);
 char *out_default_path(const char *source);
 
+
+bool dep_graph_load(const char *root_path, StmtList *root_prog);
+Dep *dep_find(const char *path);
+void dep_graph_free(void);
 
 unsigned char *read_source_file(const char *path, size_t *out_n);
 unsigned char *read_path_bytes(const char *path, size_t *out_n);
@@ -319,14 +328,12 @@ bool stmt_emit_run(Interp *interp, Stmt *stmt);
 Value vint(int64_t i);
 Value vbool(bool b);
 Value vbytes(unsigned char *p, size_t n);
-/* Unified error reporting - returns error status */
 ErrorStatus lex_error(const char *path, int line, int col, enum ErrorCode code, const char *fmt, ...);
 ErrorStatus parse_error(const char *path, int line, int col, enum ErrorCode code, const char *fmt, ...);
 ErrorStatus codegen_error(Interp *interp, int line, int col, enum ErrorCode code, const char *fmt, ...);
 ErrorStatus runtime_error(Interp *interp, int line, int col, enum ErrorCode code, const char *fmt, ...);
 ErrorStatus io_error(const char *path, enum ErrorCode code, const char *fmt, ...);
 
-/* Legacy lookup - kept for backward compatibility */
 Binding *lookup(Interp *interp, const char *name);
 Region *find_prev_region(Interp *interp, const char *name);
 int64_t as_int(Interp *interp, Value v, int line, int col, const char *what);

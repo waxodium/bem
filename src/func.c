@@ -239,14 +239,34 @@ void include_push(Interp *interp, char *path) {
     interp->inc_paths[interp->ninc++] = path;
 }
 
-/*
- * include "file.bem" composes another BEM source file into this emission
- * process: the file is read, lexed and parsed now, and its instructions run
- * against the current output and emission position. Nested includes resolve
- * relative to the file that names them, and a file that includes itself is a
- * compile-time error.
- */
+static void run_dep(Interp *interp, Dep *dep) {
+    if (!dep->fns_registered) {
+        dep->fns_registered = true;
+        if (dep->fns) {
+            Fn *tail = dep->fns;
+            while (tail->next) tail = tail->next;
+            tail->next = interp->fns;
+            interp->fns = dep->fns;
+        }
+    }
+
+    include_push(interp, dep->path);
+    const char *outer = interp->source_path;
+    interp->source_path = dep->path;
+    for (size_t i = 0; i < dep->prog.n && !interp->returning; i++)
+        exec_stmt(interp, dep->prog.v[i]);
+    interp->source_path = outer;
+    interp->ninc--;
+}
+
 static void emit_include(Interp *interp, Stmt *s) {
+    Dep *dep = dep_find(s->name);
+    if (dep) {
+        if (s->op != 0 && !dep->required) return;
+        run_dep(interp, dep);
+        return;
+    }
+
     char *path = xstrndup(s->name, strlen(s->name));
     for (size_t i = 0; i < interp->ninc; i++) {
         if (!strcmp(interp->inc_paths[i], path))

@@ -550,11 +550,8 @@ void exec_stmt(Interp *interp, Stmt *s) {
                               ERR_MSG_RUNTIME_UNKNOWN_STMT);
             break;
 
-        case S_OUTPUT: {
-            free(interp->output_path);
-            interp->output_path = xstrndup(s->name, strlen(s->name));
+        case S_OUTPUT:
             break;
-        }
 
         case S_ENDIAN:
             out_flush_bits(&interp->out);
@@ -696,6 +693,7 @@ static int cmd_build(const char *source) {
     p.t = lx.toks;
     p.n = lx.n;
     p.path = source;
+    p.root = true;
     StmtList prog;
     memset(&prog, 0, sizeof prog);
     if (setjmp(p.jb)) {
@@ -713,10 +711,26 @@ static int cmd_build(const char *source) {
     interp.source_path = source;
     interp.out.little = true;
     interp.ret = vint(0);
+
+    if (prog.n > 0 && prog.v[0]->kind == S_OUTPUT)
+        interp.output_path = xstrndup(prog.v[0]->name, strlen(prog.v[0]->name));
+
+    if (!dep_graph_load(source, &prog)) {
+        free(src);
+        free(lx.toks);
+        free(interp.inc_paths);
+        free(interp.output_path);
+        dep_graph_free();
+        ast_arena_free();
+        return 1;
+    }
+
     if (setjmp(interp.jb)) {
         free(src);
         free(lx.toks);
         free(interp.inc_paths);
+        free(interp.output_path);
+        dep_graph_free();
         ast_arena_free();
         return 1;
     }
@@ -763,6 +777,7 @@ static int cmd_build(const char *source) {
     free(interp.out.data);
     free(interp.output_path);
     free(interp.inc_paths);
+    dep_graph_free();
     ast_arena_free();
     return rc;
 }

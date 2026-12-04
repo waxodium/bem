@@ -4,39 +4,23 @@
 #include <stdarg.h>
 #include <stdbool.h>
 
-/* Defined in bem.h; all fns below report diagnostics against it. */
 struct Interp;
 typedef struct Interp Interp;
 
-/*
- * BEM Error Reporting - Centralized error messages with status codes
- * Covers: lexing, parsing, code generation, and runtime errors
- * NOT a segmentation fault handler - those are programming bugs
- */
 
-/*
- * Error status codes - returned by error reporting functions
- * indicating the category of error that occurred.
- */
 typedef enum {
-    ERR_NONE = 0,        /* No error */
-    ERR_LEX,             /* Lexer/tokenization error */
-    ERR_PARSE,           /* Parser syntax error */
-    ERR_RUNTIME,         /* Runtime evaluation error */
-    ERR_CODEGEN,         /* Code generation / output error */
-    ERR_IO,              /* Input/output error (file operations) */
-    ERR_LIMIT,           /* Resource limit exceeded */
-    ERR_INTERNAL,        /* Internal compiler consistency error */
-    ERR_UNSUPPORTED      /* Feature not yet implemented */
+    ERR_NONE = 0,
+    ERR_LEX,
+    ERR_PARSE,
+    ERR_RUNTIME,
+    ERR_CODEGEN,
+    ERR_IO,
+    ERR_LIMIT,
+    ERR_INTERNAL,
+    ERR_UNSUPPORTED
 } ErrorStatus;
 
-/*
- * Error message strings - indexed by error code below.
- * Each message follows the format: "bem: <file>:<line>:<col>: error: <message>"
- * The prefix "bem: <file>:<line>:<d>: error: " is prepended automatically.
- */
 
-/* Lexer errors (ERR_LEX) */
 #define ERR_MSG_LEX_UNTERMINATED_LITERAL "unterminated literal"
 #define ERR_MSG_LEX_NEWLINE_IN_LITERAL "newline in literal"
 #define ERR_MSG_LEX_UNKNOWN_ESCAPE "unknown escape '\\%c'"
@@ -46,7 +30,6 @@ typedef enum {
 #define ERR_MSG_LEX_UNEXPECTED_CHAR "unexpected character '%c' (0x%02X)"
 #define ERR_MSG_LEX_UNTERMINATED_COMMENT "unterminated block comment"
 
-/* Parser errors (ERR_PARSE) */
 #define ERR_MSG_PARSE_UNEXPECTED_EOF "unexpected end of file, expected '%s'"
 #define ERR_MSG_PARSE_EXPECTED_TOKEN "expected '%s', found '%s'"
 #define ERR_MSG_PARSE_EXPECTED "expected '%s'"
@@ -63,8 +46,9 @@ typedef enum {
 #define ERR_MSG_PARSE_NUL_PATH "output path contains a NUL byte"
 #define ERR_MSG_PARSE_MISSING_CLOSE "unexpected end of file: missing '}'"
 #define ERR_MSG_PARSE_INCLUDE_PATH "invalid include path"
+#define ERR_MSG_PARSE_OUTPUT_POSITION "output must be the first declaration in the source file"
+#define ERR_MSG_PARSE_OUTPUT_DUP "duplicate output declaration"
 
-/* Runtime errors (ERR_RUNTIME) */
 #define ERR_MSG_RUNTIME_REQ_INT "%s requires an integer, got bytes"
 #define ERR_MSG_RUNTIME_REQ_BYTES "expected a bytes value"
 #define ERR_MSG_RUNTIME_DIVISION_ZERO "division by zero"
@@ -101,7 +85,6 @@ typedef enum {
 #define ERR_MSG_RUNTIME_UNKNOWN_REGION "unknown region or resource '%s'"
 #define ERR_MSG_RUNTIME_SIZE_BYTES "size() requires a bytes value"
 
-/* Code generation errors (ERR_CODEGEN) */
 #define ERR_MSG_CODEGEN_UNKNOWN_WRITE "unknown write mode"
 #define ERR_MSG_CODEGEN_NEG_FILL "negative fill count"
 #define ERR_MSG_CODEGEN_FILL_TOO_LARGE "fill count is too large"
@@ -121,8 +104,8 @@ typedef enum {
 #define ERR_MSG_CODEGEN_WRITEBITS_WIDTH "writebits<> width must be 0..64"
 #define ERR_MSG_CODEGEN_WRITE_RANGE "write() takes one byte or a bytes value, %lld is out of range"
 #define ERR_MSG_CODEGEN_INCLUDE_CIRCULAR "circular inclusion of '%s'"
+#define ERR_MSG_CODEGEN_INCLUDE_LOAD "cannot load included source '%s'"
 
-/* I/O errors (ERR_IO) */
 #define ERR_MSG_IO_CREATE_FILE "cannot create '%s': %s"
 #define ERR_MSG_IO_WRITE_FILE "error writing '%s'"
 #define ERR_MSG_IO_READ_FILE "cannot open '%s': %s"
@@ -130,26 +113,17 @@ typedef enum {
 #define ERR_MSG_IO_SEEK_FILE "cannot seek in '%s': %s"
 #define ERR_MSG_IO_SIZE_FILE "cannot size '%s': %s"
 
-/* Limit errors (ERR_LIMIT) */
 #define ERR_MSG_LIMIT_TOO_LARGE "value is too large"
 #define ERR_MSG_LIMIT_OUTPUT "output too large"
 #define ERR_MSG_OUT_OF_MEMORY "out of memory"
 
-/* Internal errors (ERR_INTERNAL) */
 #define ERR_MSG_INTERNAL_CONSISTENCY "internal consistency error"
 
-/* Unsupported errors (ERR_UNSUPPORTED) */
 #define ERR_MSG_UNSUPPORTED_FEATURE "feature not yet implemented"
 
-/* Warning messages */
 #define ERR_MSG_WARN_REGION_CONVERGE "region layout did not converge after %d passes"
 
-/*
- * Error codes mapping - used by error reporting functions.
- * Index into the message strings above.
- */
 enum ErrorCode {
-    /* Lexer errors */
     ERR_LEX_UNTERMINATED_LITERAL = 1,
     ERR_LEX_NEWLINE_IN_LITERAL,
     ERR_LEX_UNKNOWN_ESCAPE,
@@ -159,7 +133,6 @@ enum ErrorCode {
     ERR_LEX_UNEXPECTED_CHAR,
     ERR_LEX_UNTERMINATED_COMMENT,
 
-    /* Parser errors */
     ERR_PARSE_UNEXPECTED_EOF,
     ERR_PARSE_EXPECTED_TOKEN,
     ERR_PARSE_EXPECTED,
@@ -176,8 +149,9 @@ enum ErrorCode {
     ERR_PARSE_NUL_PATH,
     ERR_PARSE_MISSING_CLOSE,
     ERR_PARSE_INCLUDE_PATH,
+    ERR_PARSE_OUTPUT_POSITION,
+    ERR_PARSE_OUTPUT_DUP,
 
-    /* Runtime errors */
     ERR_RUNTIME_REQ_INT,
     ERR_RUNTIME_REQ_BYTES,
     ERR_RUNTIME_DIVISION_ZERO,
@@ -214,7 +188,6 @@ enum ErrorCode {
     ERR_RUNTIME_UNKNOWN_REGION,
     ERR_RUNTIME_SIZE_BYTES,
 
-    /* Code generation errors */
     ERR_CODEGEN_UNKNOWN_WRITE,
     ERR_CODEGEN_NEG_FILL,
     ERR_CODEGEN_FILL_TOO_LARGE,
@@ -233,9 +206,9 @@ enum ErrorCode {
     ERR_CODEGEN_WRITE_WIDTH,
     ERR_CODEGEN_WRITEBITS_WIDTH,
     ERR_CODEGEN_WRITE_RANGE,
+    ERR_CODEGEN_INCLUDE_LOAD,
     ERR_CODEGEN_INCLUDE_CIRCULAR,
 
-    /* I/O errors */
     ERR_IO_CREATE_FILE,
     ERR_IO_WRITE_FILE,
     ERR_IO_READ_FILE,
@@ -243,87 +216,41 @@ enum ErrorCode {
     ERR_IO_SEEK_FILE,
     ERR_IO_SIZE_FILE,
 
-    /* Limit errors */
     ERR_LIMIT_TOO_LARGE,
     ERR_LIMIT_OUTPUT,
 
-    /* Internal errors */
     ERR_INTERNAL_CONSISTENCY,
 
-    /* Unsupported errors */
     ERR_UNSUPPORTED_FEATURE,
 
-    /* Sentinel - total number of error codes */
     ERR_MAX
 };
 
-/*
- * Report a lexer error - called from lexer.c
- * Returns error status code.
- */
 ErrorStatus lex_error(const char *path, int line, int col, enum ErrorCode code, const char *fmt, ...);
 ErrorStatus lex_verror(const char *path, int line, int col, enum ErrorCode code, const char *fmt, va_list ap);
 
-/*
- * Report a parser error - called from parser.c
- * Returns error status code.
- */
 ErrorStatus parse_error(const char *path, int line, int col, enum ErrorCode code, const char *fmt, ...);
 ErrorStatus parse_verror(const char *path, int line, int col, enum ErrorCode code, const char *fmt, va_list ap);
 
-/*
- * Report a code generation error - called from func.c / out.c
- * Returns error status code.
- */
 ErrorStatus codegen_error(Interp *interp, int line, int col, enum ErrorCode code, const char *fmt, ...);
 
-/*
- * Report a runtime error - called from cli.h eval functions
- * Returns error status code.
- */
 ErrorStatus runtime_error(Interp *interp, int line, int col, enum ErrorCode code, const char *fmt, ...);
 
-/*
- * Report an I/O error - called from read.c / out.c
- * Returns error status code.
- */
 ErrorStatus io_error(const char *path, enum ErrorCode code, const char *fmt, ...);
 
-/*
- * Command-line output - all Compiler CLI messages are emitted here.
- */
 void bem_err(const char *fmt, ...);
 void cli_usage(void);
 void cli_version(void);
 void cli_error(const char *fmt, ...);
 
-/*
- * Report a general error with exit.
- * Writes to stderr and exits with status code 1.
- * Does NOT return to caller (longjmp-like behavior via exit).
- */
 void error_exit(enum ErrorCode code, const char *fmt, ...);
 
-/*
- * Report a warning (does not exit).
- * Writes to stderr but does not exit.
- */
 void error_warn(enum ErrorCode code, const char *fmt, ...);
 
-/*
- * Get the human-readable string for an error code.
- * The caller must not free the returned pointer.
- */
 const char *error_str(enum ErrorCode code);
 
-/*
- * Check if an error status indicates a fatal error (should exit).
- */
 bool error_is_fatal(ErrorStatus status);
 
-/*
- * Get the category name for an error code.
- */
 const char *error_category(enum ErrorCode code);
 
 #endif /* BEM_ERROR_H */

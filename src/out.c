@@ -132,7 +132,6 @@ char *out_default_path(const char *source) {
 }
 
 
-/* Manages filesystem when writing output, for differnt host windows or bare metal. */
 
 bool out_save(const Output *o, const char *path) {
     FILE *f = fopen(path, "wb");

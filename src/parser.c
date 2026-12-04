@@ -576,7 +576,7 @@ static Stmt *parse_write(Parser *p) {
 
 static Stmt *parse_write_width(Parser *p, int mode) {
     Token *t = cur(p);
-    p->at += 2; /* 'write' or 'writebits', then '<' */
+    p->at += 2;
     Stmt *s = new_stmt(S_WRITE, t);
     s->op = mode;
     s->e2 = parse_shift(p);
@@ -588,7 +588,7 @@ static Stmt *parse_write_width(Parser *p, int mode) {
 
 static Stmt *parse_align_width(Parser *p) {
     Token *t = cur(p);
-    p->at += 2; /* 'alignto' '<' */
+    p->at += 2;
     Stmt *s = new_stmt(S_ALIGNTO, t);
     s->e1 = parse_shift(p);
     expect_sym(p, SYM_GT);
@@ -701,6 +701,14 @@ static Stmt *parse_statement(Parser *p) {
         }
 
         if (kw == KW_OUTPUT && tok_at(p, 1)->kind == TK_STRING) {
+            if (p->root) {
+                if (p->saw_output)
+                    perr_at(p, t, ERR_PARSE_OUTPUT_DUP, ERR_MSG_PARSE_OUTPUT_DUP);
+                if (p->nested || p->started)
+                    perr_at(p, t, ERR_PARSE_OUTPUT_POSITION, ERR_MSG_PARSE_OUTPUT_POSITION);
+                p->saw_output = true;
+            }
+
             p->at++;
             Stmt *s = new_stmt(S_OUTPUT, t);
             Token *path = cur(p);
@@ -715,6 +723,7 @@ static Stmt *parse_statement(Parser *p) {
         if (kw == KW_INCLUDE && tok_at(p, 1)->kind == TK_STRING) {
             p->at++;
             Stmt *s = new_stmt(S_INCLUDE, t);
+            s->op = p->nested ? 0 : 1;
             Token *path = cur(p);
             p->at++;
             if (path->ndata == 0 || memchr(path->data, '\0', path->ndata))
@@ -779,6 +788,8 @@ static Stmt *parse_statement(Parser *p) {
 static Stmt *parse_block(Parser *p) {
     Token *t = cur(p);
     expect_sym(p, SYM_LBRACE);
+    bool outer_nested = p->nested;
+    p->nested = true;
     StmtList list;
     memset(&list, 0, sizeof list);
     while (!sym_at(p, 0, SYM_RBRACE)) {
@@ -787,6 +798,7 @@ static Stmt *parse_block(Parser *p) {
         stmt_push(&list, parse_statement(p));
     }
 
+    p->nested = outer_nested;
     expect_sym(p, SYM_RBRACE);
     Stmt *s = new_stmt(S_BLOCK, t);
     s->body = list.v;
@@ -796,6 +808,7 @@ static Stmt *parse_block(Parser *p) {
 
 void parse_program(Parser *p, StmtList *prog) {
     while (cur(p)->kind != TK_EOF) {
+        p->started = prog->n != 0;
         stmt_push(prog, parse_statement(p));
     }
 }

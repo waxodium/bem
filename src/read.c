@@ -1,9 +1,9 @@
 /*
-    Inclusions and Embed
+    Inclusions
 
  * Everything that loads bytes from the filesystem for the source program
- * lives here: the source file itself, the files named by include(...) and
- * embed(...), and the BEM source files pulled in by the include directive.
+ * lives here: the source file itself, the files named by include(...), and
+ * the BEM source files pulled in by the include directive.
  *
  * Only the C standard library is used, so the same code runs on POSIX hosts,
  * Windows hosts and freestanding build machines, just like out.c does when it

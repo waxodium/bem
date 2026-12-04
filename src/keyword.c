@@ -24,7 +24,6 @@ const KwEntry KWS[] = {
     { "endian",    KW_ENDIAN },
     { "little",    KW_LITTLE },
     { "big",       KW_BIG },
-    { "embed",     KW_EMBED },
     { "output",    KW_OUTPUT },
     { "write",     KW_WRITE },
     { "writebits", KW_WRITEBITS },

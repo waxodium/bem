@@ -229,24 +229,6 @@ static void emit_align(Interp *interp, Stmt *s) {
     if (rem) out_move_to(&interp->out, p + ((size_t)a - rem));
 }
 
-static void emit_embed(Interp *interp, Stmt *s) {
-    Value pv = eval(interp, s->e1);
-    if (pv.kind != V_BYTES)
-        codegen_error(interp, s->line, s->col, ERR_CODEGEN_EMBED_PATH, ERR_MSG_CODEGEN_EMBED_PATH);
-    if (memchr(pv.b.p, '\0', pv.b.n))
-        codegen_error(interp, s->line, s->col, ERR_CODEGEN_EMBED_NUL, ERR_MSG_CODEGEN_EMBED_NUL);
-    char *path = xstrndup((const char *)pv.b.p, pv.b.n);
-    size_t n = 0;
-    unsigned char *buf = read_file_bytes(path, interp->source_path, &n);
-    free(path);
-    if (!buf)
-        codegen_error(interp, s->line, s->col, ERR_CODEGEN_EMBED_LOAD, ERR_MSG_CODEGEN_EMBED_LOAD);
-    out_flush_bits(&interp->out);
-    out_write(&interp->out, buf, n);
-    free(buf);
-}
-
-
 void include_push(Interp *interp, char *path) {
     if (interp->ninc == interp->capinc) {
         size_t cap = interp->capinc == 0 ? 8 : interp->capinc * 2;
@@ -366,7 +348,6 @@ static void registry_load(void) {
     stmt_emit_define(S_SKIP, emit_skip);
     stmt_emit_define(S_ALIGNTO, emit_alignto);
     stmt_emit_define(S_ALIGN, emit_align);
-    stmt_emit_define(S_EMBED, emit_embed);
     stmt_emit_define(S_INCLUDE, emit_include);
 }
 

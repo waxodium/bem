@@ -90,7 +90,7 @@ typedef enum {
 #define ERR_MSG_RUNTIME_NEG_REPEAT "negative repeat count"
 #define ERR_MSG_RUNTIME_DUP_REGION "region '%s' declared twice"
 #define ERR_MSG_RUNTIME_TOO_MANY_REGIONS "too many regions (max %d)"
-#define ERR_MSG_RUNTIME_BYTES_EXPR "expression statement produces bytes; use writebytes/embed/write"
+#define ERR_MSG_RUNTIME_BYTES_EXPR "expression statement produces bytes; use writebytes/write"
 #define ERR_MSG_RUNTIME_CONST_ASSIGN "cannot assign to constant '%s'"
 #define ERR_MSG_RUNTIME_UNKNOWN_STMT "internal error: unknown statement"
 #define ERR_MSG_RUNTIME_READAT_NEG "readat: negative position or count"
@@ -112,9 +112,6 @@ typedef enum {
 #define ERR_MSG_CODEGEN_SKIP_OVERFLOW "skip would overflow the output position"
 #define ERR_MSG_CODEGEN_ALIGN_POS "alignto<> alignment must be positive"
 #define ERR_MSG_CODEGEN_ALIGN_POS_GEN "alignment must be positive"
-#define ERR_MSG_CODEGEN_EMBED_PATH "embed(...) requires a string path"
-#define ERR_MSG_CODEGEN_EMBED_NUL "embed path contains a NUL byte"
-#define ERR_MSG_CODEGEN_EMBED_LOAD "cannot load embedded resource"
 #define ERR_MSG_CODEGEN_INPUT_REQ "include(...) requires a string path"
 #define ERR_MSG_CODEGEN_INPUT_NUL "include path contains a NUL byte"
 #define ERR_MSG_CODEGEN_INPUT_LOAD "cannot load included resource"
@@ -132,7 +129,6 @@ typedef enum {
 #define ERR_MSG_IO_READ_BYTES "error reading '%s'"
 #define ERR_MSG_IO_SEEK_FILE "cannot seek in '%s': %s"
 #define ERR_MSG_IO_SIZE_FILE "cannot size '%s': %s"
-#define ERR_MSG_IO_READ_EMBED "cannot load embedded resource"
 
 /* Limit errors (ERR_LIMIT) */
 #define ERR_MSG_LIMIT_TOO_LARGE "value is too large"
@@ -229,9 +225,6 @@ enum ErrorCode {
     ERR_CODEGEN_SKIP_OVERFLOW,
     ERR_CODEGEN_ALIGN_POS,
     ERR_CODEGEN_ALIGN_POS_GEN,
-    ERR_CODEGEN_EMBED_PATH,
-    ERR_CODEGEN_EMBED_NUL,
-    ERR_CODEGEN_EMBED_LOAD,
     ERR_CODEGEN_INPUT_REQ,
     ERR_CODEGEN_INPUT_NUL,
     ERR_CODEGEN_INPUT_LOAD,
@@ -249,7 +242,6 @@ enum ErrorCode {
     ERR_IO_READ_BYTES,
     ERR_IO_SEEK_FILE,
     ERR_IO_SIZE_FILE,
-    ERR_IO_READ_EMBED,
 
     /* Limit errors */
     ERR_LIMIT_TOO_LARGE,

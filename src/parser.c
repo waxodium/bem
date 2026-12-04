@@ -700,16 +700,6 @@ static Stmt *parse_statement(Parser *p) {
             return s;
         }
 
-        if (kw == KW_EMBED && sym_at(p, 1, SYM_LPAREN)) {
-            p->at++;
-            Stmt *s = new_stmt(S_EMBED, t);
-            expect_sym(p, SYM_LPAREN);
-            s->e1 = parse_expr(p);
-            expect_sym(p, SYM_RPAREN);
-            expect_sym(p, SYM_SEMI);
-            return s;
-        }
-
         if (kw == KW_OUTPUT && tok_at(p, 1)->kind == TK_STRING) {
             p->at++;
             Stmt *s = new_stmt(S_OUTPUT, t);

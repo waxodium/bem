@@ -544,7 +544,6 @@ void exec_stmt(Interp *interp, Stmt *s) {
         case S_SKIP:
         case S_ALIGN:
         case S_ALIGNTO:
-        case S_EMBED:
         case S_INCLUDE:
             if (!stmt_emit_run(interp, s))
                 runtime_error(interp, s->line, s->col, ERR_RUNTIME_UNKNOWN_STMT,

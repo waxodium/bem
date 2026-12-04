@@ -182,7 +182,7 @@ typedef struct {
 typedef enum {
     S_BLOCK, S_CONST, S_VAR, S_FN, S_ASSIGN, S_IF, S_REPEAT,
     S_FOR, S_WHILE, S_WRITE, S_FILL, S_PAD, S_SEEK, S_SKIP, S_ALIGN,
-    S_ALIGNTO, S_EMBED, S_OUTPUT, S_ENDIAN, S_REGION, S_EXPR, S_RETURN
+    S_ALIGNTO, S_EMBED, S_OUTPUT, S_INCLUDE, S_ENDIAN, S_REGION, S_EXPR, S_RETURN
 } StmtKind;
 
 enum { WR_BYTE, WR_BITS, WR_WIDTH };
@@ -228,6 +228,8 @@ typedef struct {
 void parse_program(Parser *p, StmtList *prog);
 void ast_arena_free(void);
 
+void include_push(Interp *interp, char *path);
+
 
 typedef struct {
     unsigned char *data;
@@ -255,6 +257,8 @@ char *out_default_path(const char *source);
 
 
 unsigned char *read_source_file(const char *path, size_t *out_n);
+unsigned char *read_path_bytes(const char *path, size_t *out_n);
+char *read_resolve_path(const char *path, const char *source_path);
 unsigned char *read_file_bytes(const char *path, const char *source_path, size_t *out_n);
 
 
@@ -291,6 +295,8 @@ typedef struct Interp {
     bool has_input;
     const char *source_path;
     char *output_path;
+    char **inc_paths;
+    size_t ninc, capinc;
     int depth;
     int64_t steps;
     bool returning;
@@ -327,6 +333,7 @@ int64_t as_int(Interp *interp, Value v, int line, int col, const char *what);
 void need_input(Interp *interp, int line, int col);
 int64_t read_fixed(Interp *interp, int width, int line, int col);
 int64_t read_bits(Interp *interp, int nbits, int line, int col);
+void exec_stmt(Interp *interp, Stmt *stmt);
 Value eval(Interp *interp, Expr *e);
 
 

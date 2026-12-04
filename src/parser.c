@@ -722,6 +722,20 @@ static Stmt *parse_statement(Parser *p) {
             return s;
         }
 
+        if (kw == KW_INCLUDE && tok_at(p, 1)->kind == TK_STRING) {
+            p->at++;
+            Stmt *s = new_stmt(S_INCLUDE, t);
+            Token *path = cur(p);
+            p->at++;
+            if (path->ndata == 0 || memchr(path->data, '\0', path->ndata))
+                perr_at(p, path, ERR_PARSE_INCLUDE_PATH, ERR_MSG_PARSE_INCLUDE_PATH);
+            char *name = xstrndup((const char *)path->data, path->ndata);
+            s->name = read_resolve_path(name, p->path);
+            free(name);
+            eat_sym(p, SYM_SEMI);
+            return s;
+        }
+
         if (kw == KW_WRITE && sym_at(p, 1, SYM_LPAREN))     return parse_write(p);
         if (kw == KW_WRITE && sym_at(p, 1, SYM_LT))         return parse_write_width(p, WR_WIDTH);
         if (kw == KW_WRITEBITS && sym_at(p, 1, SYM_LT))     return parse_write_width(p, WR_BITS);

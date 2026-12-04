@@ -247,6 +247,81 @@ static void emit_embed(Interp *interp, Stmt *s) {
 }
 
 
+void include_push(Interp *interp, char *path) {
+    if (interp->ninc == interp->capinc) {
+        size_t cap = interp->capinc == 0 ? 8 : interp->capinc * 2;
+        interp->inc_paths = xrealloc(interp->inc_paths, cap * sizeof(*interp->inc_paths));
+        interp->capinc = cap;
+    }
+
+    interp->inc_paths[interp->ninc++] = path;
+}
+
+/*
+ * include "file.bem" composes another BEM source file into this emission
+ * process: the file is read, lexed and parsed now, and its instructions run
+ * against the current output and emission position. Nested includes resolve
+ * relative to the file that names them, and a file that includes itself is a
+ * compile-time error.
+ */
+static void emit_include(Interp *interp, Stmt *s) {
+    char *path = xstrndup(s->name, strlen(s->name));
+    for (size_t i = 0; i < interp->ninc; i++) {
+        if (!strcmp(interp->inc_paths[i], path))
+            codegen_error(interp, s->line, s->col, ERR_CODEGEN_INCLUDE_CIRCULAR,
+                          ERR_MSG_CODEGEN_INCLUDE_CIRCULAR, path);
+    }
+
+    size_t n = 0;
+    unsigned char *src = read_path_bytes(path, &n);
+    if (!src)
+        codegen_error(interp, s->line, s->col, ERR_CODEGEN_INPUT_LOAD, ERR_MSG_CODEGEN_INPUT_LOAD);
+
+    Lexer lx;
+    memset(&lx, 0, sizeof lx);
+    lx.src = (const char *)src;
+    lx.len = n;
+    lx.line = 1;
+    lx.col = 1;
+    lx.path = path;
+    if (!lex_all(&lx)) {
+        free(src);
+        free(lx.toks);
+        free(path);
+        longjmp(interp->jb, 1);
+    }
+
+    Parser p;
+    memset(&p, 0, sizeof p);
+    p.t = lx.toks;
+    p.n = lx.n;
+    p.path = path;
+    p.fns = interp->fns;
+    StmtList prog;
+    memset(&prog, 0, sizeof prog);
+    if (setjmp(p.jb)) {
+        free(src);
+        free(lx.toks);
+        free(path);
+        longjmp(interp->jb, 1);
+    }
+
+    parse_program(&p, &prog);
+    interp->fns = p.fns;
+
+    include_push(interp, path);
+    const char *outer = interp->source_path;
+    interp->source_path = path;
+    for (size_t i = 0; i < prog.n && !interp->returning; i++) exec_stmt(interp, prog.v[i]);
+    interp->source_path = outer;
+    interp->ninc--;
+
+    free(prog.v);
+    free(lx.toks);
+    free(src);
+    free(path);
+}
+
 static const BuiltinParam PARAMS_READAT[] = {
     { "position", { TY_INT, 64 }, false, { V_INT, 0, { NULL, 0 } } },
     { "count",    { TY_INT, 64 }, false, { V_INT, 0, { NULL, 0 } } }
@@ -292,6 +367,7 @@ static void registry_load(void) {
     stmt_emit_define(S_ALIGNTO, emit_alignto);
     stmt_emit_define(S_ALIGN, emit_align);
     stmt_emit_define(S_EMBED, emit_embed);
+    stmt_emit_define(S_INCLUDE, emit_include);
 }
 
 

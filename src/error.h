@@ -62,6 +62,7 @@ typedef enum {
 #define ERR_MSG_PARSE_EXPECTED_ENDIAN "expected 'little' or 'big' after 'endian'"
 #define ERR_MSG_PARSE_NUL_PATH "output path contains a NUL byte"
 #define ERR_MSG_PARSE_MISSING_CLOSE "unexpected end of file: missing '}'"
+#define ERR_MSG_PARSE_INCLUDE_PATH "invalid include path"
 
 /* Runtime errors (ERR_RUNTIME) */
 #define ERR_MSG_RUNTIME_REQ_INT "%s requires an integer, got bytes"
@@ -122,6 +123,7 @@ typedef enum {
 #define ERR_MSG_CODEGEN_WRITE_WIDTH "write<> width must be 0..8 bytes"
 #define ERR_MSG_CODEGEN_WRITEBITS_WIDTH "writebits<> width must be 0..64"
 #define ERR_MSG_CODEGEN_WRITE_RANGE "write() takes one byte or a bytes value, %lld is out of range"
+#define ERR_MSG_CODEGEN_INCLUDE_CIRCULAR "circular inclusion of '%s'"
 
 /* I/O errors (ERR_IO) */
 #define ERR_MSG_IO_CREATE_FILE "cannot create '%s': %s"
@@ -177,6 +179,7 @@ enum ErrorCode {
     ERR_PARSE_EXPECTED_ENDIAN,
     ERR_PARSE_NUL_PATH,
     ERR_PARSE_MISSING_CLOSE,
+    ERR_PARSE_INCLUDE_PATH,
 
     /* Runtime errors */
     ERR_RUNTIME_REQ_INT,
@@ -237,6 +240,7 @@ enum ErrorCode {
     ERR_CODEGEN_WRITE_WIDTH,
     ERR_CODEGEN_WRITEBITS_WIDTH,
     ERR_CODEGEN_WRITE_RANGE,
+    ERR_CODEGEN_INCLUDE_CIRCULAR,
 
     /* I/O errors */
     ERR_IO_CREATE_FILE,

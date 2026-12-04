@@ -106,7 +106,7 @@ static Value coerce(Interp *interp, Value v, Type ty, int line, int col) {
     }
 }
 
-static void exec_stmt(Interp *interp, Stmt *s);
+void exec_stmt(Interp *interp, Stmt *s);
 static Value eval_binary(Interp *interp, Expr *e) {
     int line = e->line, col = e->col;
     if (e->op == SYM_AMPAMP || e->op == SYM_PIPEPIPE) {
@@ -450,7 +450,7 @@ static Value apply_assign(Interp *interp, Stmt *s, Binding *b, Value rhs) {
     return coerce(interp, vint(r), b->type, s->line, s->col);
 }
 
-static void exec_stmt(Interp *interp, Stmt *s) {
+void exec_stmt(Interp *interp, Stmt *s) {
     switch (s->kind) {
         case S_BLOCK: {
             Scope sc;
@@ -545,6 +545,7 @@ static void exec_stmt(Interp *interp, Stmt *s) {
         case S_ALIGN:
         case S_ALIGNTO:
         case S_EMBED:
+        case S_INCLUDE:
             if (!stmt_emit_run(interp, s))
                 runtime_error(interp, s->line, s->col, ERR_RUNTIME_UNKNOWN_STMT,
                               ERR_MSG_RUNTIME_UNKNOWN_STMT);
@@ -716,12 +717,15 @@ static int cmd_build(const char *source) {
     if (setjmp(interp.jb)) {
         free(src);
         free(lx.toks);
+        free(interp.inc_paths);
         ast_arena_free();
         return 1;
     }
 
     for (int pass = 0; pass < MAX_PASSES; pass++) {
         interp.pass = pass;
+        interp.ninc = 0;
+        include_push(&interp, (char *)source);
         interp.out.n = 0;
         interp.out.pos = 0;
         interp.out.bit_acc = 0;
@@ -759,6 +763,7 @@ static int cmd_build(const char *source) {
     free(lx.toks);
     free(interp.out.data);
     free(interp.output_path);
+    free(interp.inc_paths);
     ast_arena_free();
     return rc;
 }

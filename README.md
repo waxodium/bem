@@ -6,11 +6,6 @@ Use anything, keep changes small and maintainable, and review and test every dif
 
 Read [CONTRIBUTING](./CONTRIBUTING.md) for full guide.
 
-### Branches
-
-- `master` branch: stablized compiler's branch. Have the oldest changes. 
-- `draft` branch: ephemeral branch, breaks often and unstable but meant for squashing and merging.
-
 ### Pull Request
 Write your own Pull Request without automation. Follow the PRs format and make submissions.
 

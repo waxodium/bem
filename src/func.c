@@ -520,30 +520,31 @@ static void emit_include(Interp *interp, Stmt *s) {
 }
 
 static const BuiltinParam PARAMS_READAT[] = {
-    { "position", { TY_INT, 64 }, false, { V_INT, 0, { NULL, 0 } } },
-    { "count",    { TY_INT, 64 }, false, { V_INT, 0, { NULL, 0 } } }
+        { "position", { TY_INT, 64 }, false, { V_INT, 0, { NULL, 0 }, false, 64 } },
+    { "count",    { TY_INT, 64 }, false, { V_INT, 0, { NULL, 0 }, false, 64 } }
 };
 
 static const BuiltinParam PARAMS_READSEEK[] = {
-    { "position", { TY_INT, 64 }, false, { V_INT, 0, { NULL, 0 } } }
+    { "position", { TY_INT, 64 }, false, { V_INT, 0, { NULL, 0 }, false, 64 } }
 };
 
 static const Builtin ITEM_TELL = {
-    "tell", NULL, 0, { V_INT, 0, { NULL, 0 } }, "tell() takes no arguments", fn_tell
+    "tell", NULL, 0, { V_INT, 0, { NULL, 0 }, false, 64 }, "tell() takes no arguments", fn_tell
 };
 
 static const Builtin ITEM_READAT = {
-    "readat", PARAMS_READAT, 2, { V_BYTES, 0, { NULL, 0 } },
+    "readat", PARAMS_READAT, 2, { V_BYTES, 0, { NULL, 0 }, false, 0 },
     "readat(position, count) takes 2 arguments", fn_readat
 };
 
+
 static const Builtin ITEM_READSEEK = {
-    "readseek", PARAMS_READSEEK, 1, { V_INT, 0, { NULL, 0 } },
+    "readseek", PARAMS_READSEEK, 1, { V_INT, 0, { NULL, 0 }, false, 64 },
     "readseek(position) takes 1 argument", fn_readseek
 };
 
 static const Builtin ITEM_READTELL = {
-    "readtell", NULL, 0, { V_INT, 0, { NULL, 0 } }, "readtell() takes no arguments", fn_readtell
+    "readtell", NULL, 0, { V_INT, 0, { NULL, 0 }, false, 64 }, "readtell() takes no arguments", fn_readtell
 };
 
 static void registry_load(void) {

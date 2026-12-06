@@ -127,6 +127,7 @@ typedef struct {
     int sym;
     const char *text;
     int64_t ival;
+    bool is_unsigned;
     unsigned char *data;
     size_t ndata;
     int line, col;
@@ -179,6 +180,8 @@ typedef struct {
     VKind kind;
     int64_t i;
     Bytes b;
+    bool is_unsigned;
+    int bits;
 } Value;
 
 typedef enum { TY_NONE, TY_INT, TY_UINT, TY_BOOL, TY_BYTE, TY_BYTES } TypeKind;
@@ -199,6 +202,7 @@ struct Expr {
     ExprKind kind;
     int line, col;
     int64_t ival;
+    bool is_unsigned;
     const char *name;
     unsigned char *data;
     size_t ndata;

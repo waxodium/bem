@@ -230,6 +230,7 @@ static Expr *parse_primary(Parser *p) {
         advance(p);
         Expr *e = new_expr(E_INT, t);
         e->ival = t->ival;
+        e->is_unsigned = t->is_unsigned;
         return e;
     }
 

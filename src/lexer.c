@@ -203,7 +203,13 @@ static void lex_number(Lexer *l, int line, int col) {
         return;
     }
 
-    if (overflow || (base == 10 && value > (uint64_t)INT64_MAX)) {
+    bool uns = false;
+    if (lex_peek(l) == 'u' || lex_peek(l) == 'U') {
+        uns = true;
+        lex_take(l);
+    }
+
+    if (overflow || (base == 10 && value > (uns ? UINT64_MAX : (uint64_t)INT64_MAX))) {
         lex_fail(l, line, col, ERR_LEX_INT_LITERAL_OUT_OF_RANGE, ERR_MSG_LEX_INT_LITERAL_OUT_OF_RANGE);
         return;
     }
@@ -217,6 +223,7 @@ static void lex_number(Lexer *l, int line, int col) {
     memset(&t, 0, sizeof t);
     t.kind = TK_INT;
     t.ival = (int64_t)value;
+    t.is_unsigned = uns;
     t.line = line;
     t.col = col;
     lex_push(l, t);

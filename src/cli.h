@@ -8,6 +8,21 @@ Value vint(int64_t i) {
     memset(&v, 0, sizeof v);
     v.kind = V_INT;
     v.i = i;
+    v.bits = 64;
+    return v;
+}
+
+static Value vint_typed(uint64_t u, int bits, bool is_unsigned) {
+    if (bits <= 0 || bits > 64) bits = 64;
+    uint64_t mask = bits == 64 ? UINT64_MAX : ((1ULL << (unsigned)bits) - 1ULL);
+    u &= mask;
+    if (!is_unsigned && bits < 64 && ((u >> (unsigned)(bits - 1)) & 1ULL)) {
+        u |= ~mask;
+    }
+
+    Value v = vint((int64_t)u);
+    v.bits = bits;
+    v.is_unsigned = is_unsigned;
     return v;
 }
 
@@ -16,6 +31,7 @@ Value vbool(bool b) {
     memset(&v, 0, sizeof v);
     v.kind = V_BOOL;
     v.i = b ? 1 : 0;
+    v.bits = 1;
     return v;
 }
 
@@ -108,14 +124,7 @@ static Value coerce(Interp *interp, Value v, Type ty, int line, int col) {
                 bits = 8;
             }
 
-            uint64_t mask;
-            if (bits >= 64) {
-                mask = UINT64_MAX;
-            } else {
-                mask = (1ULL << (unsigned)bits) - 1ULL;
-            }
-
-            return vint((int64_t)((uint64_t)v.i & mask));
+            return vint_typed((uint64_t)v.i, bits, true);
         }
 
         case TY_INT:
@@ -126,12 +135,7 @@ static Value coerce(Interp *interp, Value v, Type ty, int line, int col) {
                 bits = 64;
             }
 
-            if (bits >= 64) return vint(v.i);
-            uint64_t mask = (1ULL << (unsigned)bits) - 1ULL;
-            uint64_t u = (uint64_t)v.i & mask;
-            if (ty.kind == TY_INT && ((u >> (unsigned)(bits - 1)) & 1ull))
-                u |= ~mask;
-            return vint((int64_t)u);
+            return vint_typed((uint64_t)v.i, bits, ty.kind == TY_UINT);
         }
 
         case TY_NONE:
@@ -141,6 +145,104 @@ static Value coerce(Interp *interp, Value v, Type ty, int line, int col) {
 }
 
 void exec_stmt(Interp *interp, Stmt *s);
+
+static bool int_unsigned(Value v) {
+    return v.kind == V_INT && v.is_unsigned;
+}
+
+static int int_bits(Value v) {
+    if (v.kind == V_INT && v.bits > 0) return v.bits;
+    return 64;
+}
+
+static uint64_t int_bits_mask(int bits) {
+    return bits >= 64 ? UINT64_MAX : ((1ULL << (unsigned)bits) - 1ULL);
+}
+
+static int64_t int_signed_min(int bits) {
+    if (bits >= 64) return INT64_MIN;
+    return -(int64_t)(1ULL << (unsigned)(bits - 1));
+}
+
+/* C-like usual arithmetic conversions using the declared widths: the wider
+ * type wins, and equal widths with mixed signedness go unsigned.  Narrow
+ * arithmetic wraps at the promoted width, like the fixed-width integer the
+ * user declared. */
+static void int_op_type(Value a, Value b, bool *uns, int *bits) {
+    bool au = int_unsigned(a), bu = int_unsigned(b);
+    int ab = int_bits(a), bb = int_bits(b);
+    *bits = ab > bb ? ab : bb;
+    if (au == bu) {
+        *uns = au;
+    } else {
+        *uns = au ? ab >= bb : bb >= ab;
+    }
+}
+
+static Value eval_int_binop(Interp *interp, int op, Value a, Value b, int line, int col) {
+    int64_t x = as_int(interp, a, line, col, "operator");
+    int64_t y = as_int(interp, b, line, col, "operator");
+    bool uns;
+    int bits;
+    int_op_type(a, b, &uns, &bits);
+
+    uint64_t mask = int_bits_mask(bits);
+    uint64_t ua = uns ? ((uint64_t)x & mask) : (uint64_t)x;
+    uint64_t ub = uns ? ((uint64_t)y & mask) : (uint64_t)y;
+
+    switch (op) {
+        case SYM_PLUS:  return vint_typed(ua + ub, bits, uns);
+        case SYM_MINUS: return vint_typed(ua - ub, bits, uns);
+        case SYM_STAR:  return vint_typed(ua * ub, bits, uns);
+        case SYM_SLASH:
+            if (uns) {
+                if (ub == 0)
+                    runtime_error(interp, line, col, ERR_RUNTIME_DIVISION_ZERO, ERR_MSG_RUNTIME_DIVISION_ZERO);
+                return vint_typed(ua / ub, bits, true);
+            }
+            if (y == 0)
+                runtime_error(interp, line, col, ERR_RUNTIME_DIVISION_ZERO, ERR_MSG_RUNTIME_DIVISION_ZERO);
+            if (x == int_signed_min(bits) && y == -1)
+                runtime_error(interp, line, col, ERR_RUNTIME_INT_OVERFLOW, ERR_MSG_RUNTIME_INT_OVERFLOW);
+            return vint_typed((uint64_t)(x / y), bits, false);
+        case SYM_PERCENT:
+            if (uns) {
+                if (ub == 0)
+                    runtime_error(interp, line, col, ERR_RUNTIME_MODULO_ZERO, ERR_MSG_RUNTIME_MODULO_ZERO);
+                return vint_typed(ua % ub, bits, true);
+            }
+            if (y == 0)
+                runtime_error(interp, line, col, ERR_RUNTIME_MODULO_ZERO, ERR_MSG_RUNTIME_MODULO_ZERO);
+            if (x == int_signed_min(bits) && y == -1) return vint_typed(0, bits, false);
+            return vint_typed((uint64_t)(x % y), bits, false);
+        case SYM_AMP:   return vint_typed(ua & ub, bits, uns);
+        case SYM_PIPE:  return vint_typed(ua | ub, bits, uns);
+        case SYM_CARET: return vint_typed(ua ^ ub, bits, uns);
+        case SYM_SHL:
+            if (y < 0 || y > 63)
+                runtime_error(interp, line, col, ERR_RUNTIME_SHIFT_COUNT, ERR_MSG_RUNTIME_SHIFT_COUNT);
+            return vint_typed((uint64_t)x << (unsigned)y, int_bits(a), int_unsigned(a));
+        case SYM_SHR: {
+            if (y < 0 || y > 63)
+                runtime_error(interp, line, col, ERR_RUNTIME_SHIFT_COUNT, ERR_MSG_RUNTIME_SHIFT_COUNT);
+            bool a_uns = int_unsigned(a);
+            int ab = int_bits(a);
+            uint64_t ux = a_uns ? ((uint64_t)x & int_bits_mask(ab)) : (uint64_t)x;
+            if (a_uns) return vint_typed(ux >> (unsigned)y, ab, true);
+            return vint_typed(x >= 0 ? (ux >> (unsigned)y) : ~(~ux >> (unsigned)y), ab, false);
+        }
+        case SYM_EQ:    return vbool(uns ? ua == ub : x == y);
+        case SYM_NE:    return vbool(uns ? ua != ub : x != y);
+        case SYM_LT:    return vbool(uns ? ua < ub : x < y);
+        case SYM_GT:    return vbool(uns ? ua > ub : x > y);
+        case SYM_LE:    return vbool(uns ? ua <= ub : x <= y);
+        case SYM_GE:    return vbool(uns ? ua >= ub : x >= y);
+        default:
+            runtime_error(interp, line, col, ERR_RUNTIME_INTERNAL, ERR_MSG_RUNTIME_INTERNAL, "binary");
+            return vint(0);
+    }
+}
+
 static Value eval_binary(Interp *interp, Expr *e) {
     int line = e->line, col = e->col;
     if (e->op == SYM_AMPAMP || e->op == SYM_PIPEPIPE) {
@@ -156,54 +258,19 @@ static Value eval_binary(Interp *interp, Expr *e) {
 
     Value l = eval(interp, e->a);
     Value r = eval(interp, e->b);
-    int64_t a = as_int(interp, l, line, col, "operator");
-    int64_t b = as_int(interp, r, line, col, "operator");
-    switch (e->op) {
-        case SYM_PLUS:    return vint((int64_t)((uint64_t)a + (uint64_t)b));
-        case SYM_MINUS:   return vint((int64_t)((uint64_t)a - (uint64_t)b));
-        case SYM_STAR:    return vint((int64_t)((uint64_t)a * (uint64_t)b));
-        case SYM_SLASH:
-            if (b == 0)
-                runtime_error(interp, line, col, ERR_RUNTIME_DIVISION_ZERO, ERR_MSG_RUNTIME_DIVISION_ZERO);
-            if (a == INT64_MIN && b == -1)
-                runtime_error(interp, line, col, ERR_RUNTIME_INT_OVERFLOW, ERR_MSG_RUNTIME_INT_OVERFLOW);
-            return vint(a / b);
-        case SYM_PERCENT:
-            if (b == 0)
-                runtime_error(interp, line, col, ERR_RUNTIME_MODULO_ZERO, ERR_MSG_RUNTIME_MODULO_ZERO);
-            if (a == INT64_MIN && b == -1) return vint(0);
-            return vint(a % b);
-        case SYM_AMP:     return vint(a & b);
-        case SYM_PIPE:    return vint(a | b);
-        case SYM_CARET:   return vint(a ^ b);
-        case SYM_SHL:
-            if (b < 0 || b > 63)
-                runtime_error(interp, line, col, ERR_RUNTIME_SHIFT_COUNT, ERR_MSG_RUNTIME_SHIFT_COUNT);
-            return vint((int64_t)((uint64_t)a << (unsigned)b));
-        case SYM_SHR:
-            if (b < 0 || b > 63)
-                runtime_error(interp, line, col, ERR_RUNTIME_SHIFT_COUNT, ERR_MSG_RUNTIME_SHIFT_COUNT);
-            return vint((int64_t)((uint64_t)a >> (unsigned)b));
-        case SYM_EQ:      return vbool(a == b);
-        case SYM_NE:      return vbool(a != b);
-        case SYM_LT:      return vbool(a < b);
-        case SYM_GT:      return vbool(a > b);
-        case SYM_LE:      return vbool(a <= b);
-        case SYM_GE:      return vbool(a >= b);
-        default:
-            runtime_error(interp, line, col, ERR_RUNTIME_INTERNAL, ERR_MSG_RUNTIME_INTERNAL, "binary");
-            return vint(0);
-    }
+    return eval_int_binop(interp, e->op, l, r, line, col);
 }
 
 static Value eval_unary(Interp *interp, Expr *e) {
     Value v = eval(interp, e->a);
     int64_t x = as_int(interp, v, e->line, e->col, "unary operator");
+    bool uns = int_unsigned(v);
+    int bits = int_bits(v);
     switch (e->op) {
         case SYM_BANG:  return vbool(x == 0);
-        case SYM_TILDE: return vint(~x);
-        case SYM_PLUS:  return vint(x);
-        case SYM_MINUS: return vint((int64_t)(0ULL - (uint64_t)x));
+        case SYM_TILDE: return vint_typed(~(uint64_t)x, bits, uns);
+        case SYM_PLUS:  return vint_typed((uint64_t)x, bits, uns);
+        case SYM_MINUS: return vint_typed(0ULL - (uint64_t)x, bits, uns);
         default:
             runtime_error(interp, e->line, e->col, ERR_RUNTIME_INTERNAL, ERR_MSG_RUNTIME_INTERNAL, "unary");
             return vint(0);
@@ -320,7 +387,7 @@ static Value call_function(Interp *interp, Expr *e, Fn *fn) {
 
 Value eval(Interp *interp, Expr *e) {
     switch (e->kind) {
-        case E_INT:    return vint(e->ival);
+        case E_INT:    return vint_typed((uint64_t)e->ival, 64, e->is_unsigned);
         case E_BOOL:   return vbool(e->ival != 0);
         case E_STRING:
         case E_BYTES:  return vbytes(e->data, e->ndata);
@@ -424,6 +491,22 @@ static void decl_bind(Interp *interp, const char *name, Value v, Type ty,
     interp->scope->vars = b;
 }
 
+static int assign_binary_op(int op) {
+    switch (op) {
+        case SYM_PLUS_EQ:    return SYM_PLUS;
+        case SYM_MINUS_EQ:   return SYM_MINUS;
+        case SYM_STAR_EQ:    return SYM_STAR;
+        case SYM_SLASH_EQ:   return SYM_SLASH;
+        case SYM_PERCENT_EQ: return SYM_PERCENT;
+        case SYM_AMP_EQ:     return SYM_AMP;
+        case SYM_PIPE_EQ:    return SYM_PIPE;
+        case SYM_CARET_EQ:   return SYM_CARET;
+        case SYM_SHL_EQ:     return SYM_SHL;
+        case SYM_SHR_EQ:     return SYM_SHR;
+        default:             return SYM_NONE;
+    }
+}
+
 static Value apply_assign(Interp *interp, Stmt *s, Binding *b, Value rhs) {
     if (s->op == SYM_ASSIGN) {
         if (b->type.kind == TY_BYTES) {
@@ -435,55 +518,13 @@ static Value apply_assign(Interp *interp, Stmt *s, Binding *b, Value rhs) {
         return coerce(interp, rhs, b->type, s->line, s->col);
     }
 
-    int64_t x = as_int(interp, b->v, s->line, s->col, "assignment");
-    int64_t y = as_int(interp, rhs, s->line, s->col, "assignment");
-    int64_t r;
-    switch (s->op) {
-        case SYM_PLUS_EQ:    r = (int64_t)((uint64_t)x + (uint64_t)y); break;
-        case SYM_MINUS_EQ:   r = (int64_t)((uint64_t)x - (uint64_t)y); break;
-        case SYM_STAR_EQ:    r = (int64_t)((uint64_t)x * (uint64_t)y); break;
-        case SYM_SLASH_EQ:
-            if (y == 0)
-                runtime_error(interp, s->line, s->col, ERR_RUNTIME_DIVISION_ZERO,
-                              ERR_MSG_RUNTIME_DIVISION_ZERO);
-            if (x == INT64_MIN && y == -1)
-                runtime_error(interp, s->line, s->col, ERR_RUNTIME_INT_OVERFLOW,
-                              ERR_MSG_RUNTIME_INT_OVERFLOW);
-            r = x / y;
-            break;
-        case SYM_PERCENT_EQ:
-            if (y == 0)
-                runtime_error(interp, s->line, s->col, ERR_RUNTIME_MODULO_ZERO,
-                              ERR_MSG_RUNTIME_MODULO_ZERO);
-            if (x == INT64_MIN && y == -1) {
-                r = 0;
-            } else {
-                r = x % y;
-            }
+    int op = assign_binary_op(s->op);
+    if (op == SYM_NONE)
+        runtime_error(interp, s->line, s->col, ERR_RUNTIME_INTERNAL, ERR_MSG_RUNTIME_INTERNAL,
+                      "assignment");
 
-            break;
-        case SYM_AMP_EQ:     r = x & y; break;
-        case SYM_PIPE_EQ:    r = x | y; break;
-        case SYM_CARET_EQ:   r = x ^ y; break;
-        case SYM_SHL_EQ:
-            if (y < 0 || y > 63)
-                runtime_error(interp, s->line, s->col, ERR_RUNTIME_SHIFT_COUNT,
-                              ERR_MSG_RUNTIME_SHIFT_COUNT);
-            r = (int64_t)((uint64_t)x << (unsigned)y);
-            break;
-        case SYM_SHR_EQ:
-            if (y < 0 || y > 63)
-                runtime_error(interp, s->line, s->col, ERR_RUNTIME_SHIFT_COUNT,
-                              ERR_MSG_RUNTIME_SHIFT_COUNT);
-            r = (int64_t)((uint64_t)x >> (unsigned)y);
-            break;
-        default:
-            runtime_error(interp, s->line, s->col, ERR_RUNTIME_INTERNAL, ERR_MSG_RUNTIME_INTERNAL,
-                          "assignment");
-            r = 0;
-    }
-
-    return coerce(interp, vint(r), b->type, s->line, s->col);
+    Value r = eval_int_binop(interp, op, b->v, rhs, s->line, s->col);
+    return coerce(interp, r, b->type, s->line, s->col);
 }
 
 void exec_stmt(Interp *interp, Stmt *s) {
@@ -788,6 +829,8 @@ static void dump_tokens(const Lexer *lx) {
         bem_err("%4d:%-3d %-7s ", t->line, t->col, token_kind_name(t->kind));
         if (t->kind == TK_IDENT) {
             bem_err("%s", t->text);
+        } else if (t->kind == TK_INT && t->is_unsigned) {
+            bem_err("%lluu", (unsigned long long)(uint64_t)t->ival);
         } else if (t->kind == TK_INT) {
             bem_err("%lld", (long long)t->ival);
         } else if (t->kind == TK_STRING || t->kind == TK_BYTES) {

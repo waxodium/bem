@@ -125,7 +125,7 @@ void out_fixed(Output *o, uint64_t v, int width) {
 
 char *out_default_path(const char *source) {
     size_t n = strlen(source);
-    char *path = xmalloc(n + 5);
+    char *path = xmalloc(xchecked_add(n, 5));
     memcpy(path, source, n);
     memcpy(path + n, ".bin", 5);
     return path;

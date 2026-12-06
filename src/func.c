@@ -14,13 +14,8 @@ static void registry_load(void);
 void builtin_define(const Builtin *item) {
     registry_load();
     if (builtin_len == builtin_cap) {
-        if (builtin_cap == 0) {
-            builtin_cap = 8;
-        } else {
-            builtin_cap *= 2;
-        }
-
-        builtins = xrealloc(builtins, builtin_cap * sizeof(*builtins));
+        builtin_cap = xgrow_cap(builtin_cap, 8);
+        builtins = xrealloc_array(builtins, builtin_cap, sizeof(*builtins));
     }
 
     builtins[builtin_len++] = *item;
@@ -57,13 +52,8 @@ void builtin_free(void) {
 void stmt_emit_define(StmtKind kind, StmtEmitFn emit) {
     registry_load();
     if (emitter_len == emitter_cap) {
-        if (emitter_cap == 0) {
-            emitter_cap = 8;
-        } else {
-            emitter_cap *= 2;
-        }
-
-        emitters = xrealloc(emitters, emitter_cap * sizeof(*emitters));
+        emitter_cap = xgrow_cap(emitter_cap, 8);
+        emitters = xrealloc_array(emitters, emitter_cap, sizeof(*emitters));
     }
 
     emitters[emitter_len].kind = kind;
@@ -100,7 +90,7 @@ static Value fn_readat(Interp *interp, Expr *e) {
     if ((uint64_t)pos + (uint64_t)count > (uint64_t)interp->in_n)
         runtime_error(interp, line, col, ERR_RUNTIME_READAT_RANGE, ERR_MSG_RUNTIME_READAT_RANGE,
                       (long long)pos, (long long)count, interp->in_n);
-    unsigned char *buf = xmalloc((size_t)count + 1);
+    unsigned char *buf = xmalloc(xchecked_add((size_t)count, 1));
     memcpy(buf, interp->in + pos, (size_t)count);
     return vbytes(buf, (size_t)count);
 }
@@ -231,8 +221,8 @@ static void emit_align(Interp *interp, Stmt *s) {
 
 void include_push(Interp *interp, char *path) {
     if (interp->ninc == interp->capinc) {
-        size_t cap = interp->capinc == 0 ? 8 : interp->capinc * 2;
-        interp->inc_paths = xrealloc(interp->inc_paths, cap * sizeof(*interp->inc_paths));
+        size_t cap = xgrow_cap(interp->capinc, 8);
+        interp->inc_paths = xrealloc_array(interp->inc_paths, cap, sizeof(*interp->inc_paths));
         interp->capinc = cap;
     }
 
@@ -272,7 +262,7 @@ static void exec_module_program(Interp *interp, const StmtList *prog) {
 
 static char *path_canon(const char *path) {
     size_t len = strlen(path);
-    char *out = xmalloc(len + 2);
+    char *out = xmalloc(xchecked_add(len, 2));
     size_t on = 0;
     size_t i = 0;
     if (path[0] == '/' || path[0] == '\\') {

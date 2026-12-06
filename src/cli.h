@@ -39,7 +39,7 @@ Binding *lookup(Interp *interp, const char *name) {
     Binding *b = lookup_exact(interp, name);
     if (b || !interp->ns) return b;
     size_t nl = strlen(interp->ns), ml = strlen(name);
-    char *q = xmalloc(nl + ml + 2);
+    char *q = xmalloc(xchecked_add(xchecked_add(nl, ml), 2));
     memcpy(q, interp->ns, nl);
     q[nl] = '.';
     memcpy(q + nl + 1, name, ml + 1);
@@ -53,7 +53,7 @@ static Fn *find_fn(Interp *interp, const char *name) {
         if (!strcmp(fn->name, name)) return fn;
     if (!interp->ns) return NULL;
     size_t nl = strlen(interp->ns), ml = strlen(name);
-    char *q = xmalloc(nl + ml + 2);
+    char *q = xmalloc(xchecked_add(xchecked_add(nl, ml), 2));
     memcpy(q, interp->ns, nl);
     q[nl] = '.';
     memcpy(q + nl + 1, name, ml + 1);
@@ -270,7 +270,7 @@ static Value call_function(Interp *interp, Expr *e, Fn *fn) {
         arg_count = 1;
     }
 
-    Binding *args = xmalloc(arg_count * sizeof(*args));
+    Binding *args = xmalloc_array(arg_count, sizeof(*args));
     for (size_t i = 0; i < fn->nparams; i++) {
         Value v = eval(interp, e->args[i]);
         args[i].name = fn->params[i].name;
@@ -363,7 +363,7 @@ Value eval(Interp *interp, Expr *e) {
             if (a < 0 || b < a || (uint64_t)b > (uint64_t)base.b.n)
                 runtime_error(interp, e->line, e->col, ERR_RUNTIME_SLICE_OUT_RANGE,
                               ERR_MSG_RUNTIME_SLICE_OUT_RANGE, (long long)a, (long long)b, base.b.n);
-            unsigned char *buf = xmalloc((size_t)(b - a) + 1);
+            unsigned char *buf = xmalloc(xchecked_add((size_t)(b - a), 1));
             memcpy(buf, base.b.p + a, (size_t)(b - a));
             return vbytes(buf, (size_t)(b - a));
         }

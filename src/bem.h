@@ -21,6 +21,29 @@
 #define MAX_REGIONS     256
 #define MAX_PASSES      8
 
+static inline _Noreturn void xalloc_fail(void) {
+    error_exit(ERR_INTERNAL_CONSISTENCY, ERR_MSG_OUT_OF_MEMORY);
+}
+
+/* Size arithmetic that fails loudly instead of wrapping.  Every allocation
+ * size is derived through these so a huge count or length can never shrink
+ * the request below what the caller is about to write. */
+static inline size_t xchecked_add(size_t a, size_t b) {
+    if (b > SIZE_MAX - a) {
+        xalloc_fail();
+    }
+
+    return a + b;
+}
+
+static inline size_t xchecked_mul(size_t a, size_t b) {
+    if (a != 0 && b > SIZE_MAX / a) {
+        xalloc_fail();
+    }
+
+    return a * b;
+}
+
 static inline void *xmalloc(size_t n) {
     if (n == 0) {
         n = 1;
@@ -28,7 +51,7 @@ static inline void *xmalloc(size_t n) {
 
     void *p = malloc(n);
     if (!p) {
-        error_exit(ERR_INTERNAL_CONSISTENCY, ERR_MSG_OUT_OF_MEMORY);
+        xalloc_fail();
     }
 
     return p;
@@ -41,14 +64,36 @@ static inline void *xrealloc(void *p, size_t n) {
 
     void *q = realloc(p, n);
     if (!q) {
-        error_exit(ERR_INTERNAL_CONSISTENCY, ERR_MSG_OUT_OF_MEMORY);
+        xalloc_fail();
     }
 
     return q;
 }
 
+static inline void *xmalloc_array(size_t count, size_t size) {
+    return xmalloc(xchecked_mul(count, size));
+}
+
+static inline void *xrealloc_array(void *p, size_t count, size_t size) {
+    return xrealloc(p, xchecked_mul(count, size));
+}
+
+/* Next capacity for a doubling array.  Guards the shift itself, which would
+ * otherwise wrap to zero before the element-size multiply is checked. */
+static inline size_t xgrow_cap(size_t cap, size_t initial) {
+    if (cap == 0) {
+        return initial;
+    }
+
+    if (cap > SIZE_MAX / 2) {
+        xalloc_fail();
+    }
+
+    return cap * 2;
+}
+
 static inline char *xstrndup(const char *s, size_t n) {
-    char *p = xmalloc(n + 1);
+    char *p = xmalloc(xchecked_add(n, 1));
     memcpy(p, s, n);
     p[n] = '\0';
     return p;

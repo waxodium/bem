@@ -2,13 +2,8 @@
 
 static void stmt_push(StmtList *l, Stmt *s) {
     if (l->n == l->cap) {
-        if (l->cap == 0) {
-            l->cap = 8;
-        } else {
-            l->cap *= 2;
-        }
-
-        l->v = xrealloc(l->v, l->cap * sizeof(*l->v));
+        l->cap = xgrow_cap(l->cap, 8);
+        l->v = xrealloc_array(l->v, l->cap, sizeof(*l->v));
     }
 
     l->v[l->n++] = s;
@@ -110,13 +105,17 @@ static ArenaBlock *ast_arena;
 
 static void *ast_alloc(size_t size) {
     const size_t alignment = _Alignof(max_align_t);
+    if (size > SIZE_MAX - (alignment - 1)) {
+        xalloc_fail();
+    }
+
     size = (size + alignment - 1) & ~(alignment - 1);
 
     ArenaBlock *block = ast_arena;
     if (!block || size > block->capacity - block->used) {
         size_t capacity = 16384;
         if (size > capacity) capacity = size;
-        block = xmalloc(sizeof(*block) + capacity);
+        block = xmalloc(xchecked_add(sizeof(*block), capacity));
         block->next = ast_arena;
         block->used = 0;
         block->capacity = capacity;
@@ -309,11 +308,11 @@ static Expr *parse_primary(Parser *p) {
             e->name = qname;
             if (!sym_at(p, 0, SYM_RPAREN)) {
                 size_t cap = 4;
-                e->args = xmalloc(cap * sizeof(*e->args));
+                e->args = xmalloc_array(cap, sizeof(*e->args));
                 for (;;) {
                     if (e->nargs == cap) {
-                        cap *= 2;
-                        e->args = xrealloc(e->args, cap * sizeof(*e->args));
+                        cap = xgrow_cap(cap, 4);
+                        e->args = xrealloc_array(e->args, cap, sizeof(*e->args));
                     }
 
                     e->args[e->nargs++] = parse_expr(p);
@@ -599,13 +598,8 @@ static Stmt *parse_fn_decl(Parser *p) {
     if (!sym_at(p, 0, SYM_RPAREN)) {
         for (;;) {
             if (fn->nparams == cap) {
-                if (cap == 0) {
-                    cap = 4;
-                } else {
-                    cap *= 2;
-                }
-
-                fn->params = xrealloc(fn->params, cap * sizeof(*fn->params));
+                cap = xgrow_cap(cap, 4);
+                fn->params = xrealloc_array(fn->params, cap, sizeof(*fn->params));
             }
 
             Param prm;
@@ -802,14 +796,14 @@ static Stmt *parse_import(Parser *p) {
     Stmt *s = new_stmt(S_IMPORT, t);
 
     size_t cap = 4, n = 0;
-    const char **names = xmalloc(cap * sizeof(*names));
+    const char **names = xmalloc_array(cap, sizeof(*names));
     expect_sym(p, SYM_LBRACE);
     if (!sym_at(p, 0, SYM_RBRACE)) {
         for (;;) {
             Token *id = expect_ident(p);
             if (n == cap) {
-                cap *= 2;
-                names = xrealloc(names, cap * sizeof(*names));
+                cap = xgrow_cap(cap, 4);
+                names = xrealloc_array(names, cap, sizeof(*names));
             }
 
             names[n++] = id->text;

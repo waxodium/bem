@@ -35,13 +35,8 @@ const char *token_kind_name(TokKind kind) {
 
 static void lex_push(Lexer *l, Token t) {
     if (l->n == l->cap) {
-        if (l->cap == 0) {
-            l->cap = 256;
-        } else {
-            l->cap *= 2;
-        }
-
-        l->toks = xrealloc(l->toks, l->cap * sizeof(*l->toks));
+        l->cap = xgrow_cap(l->cap, 256);
+        l->toks = xrealloc_array(l->toks, l->cap, sizeof(*l->toks));
     }
 
     l->toks[l->n++] = t;
@@ -146,7 +141,7 @@ static void lex_literal(Lexer *l, TokKind kind, int line, int col) {
             }
 
             if (n == cap) {
-                cap *= 2;
+                cap = xgrow_cap(cap, 16);
                 buf = xrealloc(buf, cap);
             }
 
@@ -155,7 +150,7 @@ static void lex_literal(Lexer *l, TokKind kind, int line, int col) {
         }
 
         if (n == cap) {
-            cap *= 2;
+            cap = xgrow_cap(cap, 16);
             buf = xrealloc(buf, cap);
         }
 

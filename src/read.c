@@ -18,7 +18,7 @@ static char *path_dir(const char *path) {
     size_t cut = 0;
     for (size_t i = 0; path[i] != '\0'; i++)
         if (path_sep(path[i])) cut = i + 1;
-    char *dir = xmalloc(cut + 1);
+    char *dir = xmalloc(xchecked_add(cut, 1));
     memcpy(dir, path, cut);
     dir[cut] = '\0';
     return dir;
@@ -33,7 +33,7 @@ static char *path_beside(const char *base, const char *path) {
 
     size_t dlen = strlen(dir);
     size_t plen = strlen(path);
-    char *beside = xmalloc(dlen + plen + 1);
+    char *beside = xmalloc(xchecked_add(xchecked_add(dlen, plen), 1));
     memcpy(beside, dir, dlen);
     memcpy(beside + dlen, path, plen + 1);
     free(dir);
@@ -82,7 +82,7 @@ static unsigned char *read_path_bytes_impl(const char *path, size_t *out_n, bool
     }
 
     rewind(f);
-    unsigned char *buf = xmalloc((size_t)sz + 1);
+    unsigned char *buf = xmalloc(xchecked_add((size_t)sz, 1));
     size_t got = fread(buf, 1, (size_t)sz, f);
     bool bad = ferror(f) != 0;
     fclose(f);

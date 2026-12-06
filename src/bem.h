@@ -97,7 +97,7 @@ typedef struct {
     int errors;
 } Lexer;
 
-bool lex_all(Lexer *l);
+void lex_all(Lexer *l);
 const char *token_kind_name(TokKind kind);
 
 
@@ -252,7 +252,6 @@ typedef struct {
     bool nested;
     bool started;
     bool saw_output;
-    jmp_buf jb;
 } Parser;
 
 void parse_program(Parser *p, StmtList *prog);
@@ -286,12 +285,13 @@ bool out_save(const Output *o, const char *path);
 char *out_default_path(const char *source);
 
 
-bool dep_graph_load(const char *root_path, StmtList *root_prog);
+void dep_graph_load(const char *root_path, StmtList *root_prog);
 Dep *dep_find(const char *path);
 void dep_graph_free(void);
 
 unsigned char *read_source_file(const char *path, size_t *out_n);
 unsigned char *read_path_bytes(const char *path, size_t *out_n);
+unsigned char *read_path_bytes_quiet(const char *path, size_t *out_n);
 char *read_resolve_path(const char *path, const char *source_path);
 unsigned char *read_file_bytes(const char *path, const char *source_path, size_t *out_n);
 
@@ -337,7 +337,6 @@ typedef struct Interp {
     bool returning;
     Value ret;
     int pass;
-    jmp_buf jb;
 } Interp;
 
 
@@ -355,10 +354,10 @@ Value vint(int64_t i);
 Value vbool(bool b);
 Value vbytes(unsigned char *p, size_t n);
 ErrorStatus lex_error(const char *path, int line, int col, enum ErrorCode code, const char *fmt, ...);
-ErrorStatus parse_error(const char *path, int line, int col, enum ErrorCode code, const char *fmt, ...);
-ErrorStatus codegen_error(Interp *interp, int line, int col, enum ErrorCode code, const char *fmt, ...);
-ErrorStatus runtime_error(Interp *interp, int line, int col, enum ErrorCode code, const char *fmt, ...);
-ErrorStatus io_error(const char *path, enum ErrorCode code, const char *fmt, ...);
+_Noreturn void parse_error(const char *path, int line, int col, enum ErrorCode code, const char *fmt, ...);
+_Noreturn void codegen_error(Interp *interp, int line, int col, enum ErrorCode code, const char *fmt, ...);
+_Noreturn void runtime_error(Interp *interp, int line, int col, enum ErrorCode code, const char *fmt, ...);
+_Noreturn void io_error(const char *path, enum ErrorCode code, const char *fmt, ...);
 
 Binding *lookup(Interp *interp, const char *name);
 Region *find_prev_region(Interp *interp, const char *name);

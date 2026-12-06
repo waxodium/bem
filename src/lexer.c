@@ -227,7 +227,7 @@ static void lex_number(Lexer *l, int line, int col) {
     lex_push(l, t);
 }
 
-bool lex_all(Lexer *l) {
+void lex_all(Lexer *l) {
     while (l->pos < l->len) {
         char c = lex_peek(l);
         int line = l->line, col = l->col;
@@ -319,5 +319,5 @@ bool lex_all(Lexer *l) {
     eof.line = l->line;
     eof.col = l->col;
     lex_push(l, eof);
-    return l->errors == 0;
+    if (l->errors) error_raise();
 }

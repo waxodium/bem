@@ -37,7 +37,6 @@ static void perr_at(Parser *p, Token *t, enum ErrorCode code, const char *fmt, .
     va_start(ap, fmt);
     parse_verror(p->path, t->line, t->col, code, fmt, ap);
     va_end(ap);
-    longjmp(p->jb, 1);
 }
 
 static bool sym_at(Parser *p, size_t off, int s) {
@@ -845,13 +844,9 @@ static Stmt *parse_import(Parser *p) {
     char *raw = xstrndup((const char *)path_tok->data, path_tok->ndata);
     char *resolved = read_resolve_path(raw, p->path);
     free(raw);
-    if (bad_nul || !path_ends_bem(resolved)) {
+    if (bad_nul || !path_ends_bem(resolved))
         parse_error(p->path, path_tok->line, path_tok->col, ERR_PARSE_IMPORT_PATH,
                     ERR_MSG_PARSE_IMPORT_PATH, resolved);
-        free(resolved);
-        free(names);
-        longjmp(p->jb, 1);
-    }
 
     char canon[1024];
     if (import_depth == 0) {
@@ -860,38 +855,32 @@ static Stmt *parse_import(Parser *p) {
     }
 
     canon_path(canon, sizeof canon, resolved);
-    if (import_seen(canon)) {
+    if (import_seen(canon))
         parse_error(p->path, t->line, t->col, ERR_CODEGEN_IMPORT_CIRCULAR,
                     ERR_MSG_CODEGEN_IMPORT_CIRCULAR, canon);
-        free(resolved);
-        free(names);
-        longjmp(p->jb, 1);
-    }
 
     size_t nsrc = 0;
-    unsigned char *src = read_path_bytes(resolved, &nsrc);
-    if (!src) {
-        parse_error(p->path, t->line, t->col, ERR_CODEGEN_MODULE_LOAD,
-                    ERR_MSG_CODEGEN_MODULE_LOAD, resolved);
-        free(resolved);
-        free(names);
-        longjmp(p->jb, 1);
-    }
-
+    unsigned char *src = NULL;
     Lexer lx;
     memset(&lx, 0, sizeof lx);
+    ErrorCtx ctx;
+    ERROR_PUSH(ctx);
+    if (ERROR_TRY(ctx)) {
+        free(src);
+        free(lx.toks);
+        free(resolved);
+        free(names);
+        ERROR_POP(ctx);
+        error_raise();
+    }
+
+    src = read_path_bytes(resolved, &nsrc);
     lx.src = (const char *)src;
     lx.len = nsrc;
     lx.line = 1;
     lx.col = 1;
     lx.path = resolved;
-    if (!lex_all(&lx)) {
-        free(src);
-        free(lx.toks);
-        free(resolved);
-        free(names);
-        longjmp(p->jb, 1);
-    }
+    lex_all(&lx);
 
     static unsigned module_seq;
     char prefix_buf[32];
@@ -908,19 +897,11 @@ static Stmt *parse_import(Parser *p) {
     memset(&mprog, 0, sizeof mprog);
 
     import_push(canon);
-    if (setjmp(mp.jb)) {
-        import_pop();
-        free(src);
-        free(lx.toks);
-        free(resolved);
-        free(names);
-        longjmp(p->jb, 1);
-    }
-
     parse_program(&mp, &mprog);
     import_pop();
     free(src);
     free(lx.toks);
+    ERROR_POP(ctx);
 
     ImportBinding *bindings = NULL;
     if (n > 0) bindings = ast_alloc(n * sizeof(*bindings));
@@ -947,13 +928,9 @@ static Stmt *parse_import(Parser *p) {
             }
         }
 
-        if (!efn && !econst) {
+        if (!efn && !econst)
             parse_error(p->path, path_tok->line, path_tok->col, ERR_PARSE_MODULE_EXPORT,
                         ERR_MSG_PARSE_MODULE_EXPORT, resolved, name);
-            free(resolved);
-            free(names);
-            longjmp(p->jb, 1);
-        }
 
         ImportBinding *b = &bindings[nb++];
         b->is_fn = efn != NULL;

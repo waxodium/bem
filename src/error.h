@@ -1,11 +1,27 @@
 #ifndef BEM_ERROR_H
 #define BEM_ERROR_H
 
+#include <setjmp.h>
 #include <stdarg.h>
 #include <stdbool.h>
 
 struct Interp;
 typedef struct Interp Interp;
+
+/* One error mechanism for the whole compiler: every diagnostic prints, then
+ * longjmps to the nearest active ErrorCtx.  Nested parse/execute sites push a
+ * context only so they can free their own buffers before re-raising. */
+typedef struct ErrorCtx {
+    jmp_buf jb;
+    struct ErrorCtx *prev;
+} ErrorCtx;
+
+extern ErrorCtx *error_ctx;
+_Noreturn void error_raise(void);
+
+#define ERROR_PUSH(ctx) ((ctx).prev = error_ctx, error_ctx = &(ctx))
+#define ERROR_TRY(ctx)  setjmp((ctx).jb)
+#define ERROR_POP(ctx)  (error_ctx = (ctx).prev)
 
 
 typedef enum {
@@ -243,21 +259,21 @@ enum ErrorCode {
 ErrorStatus lex_error(const char *path, int line, int col, enum ErrorCode code, const char *fmt, ...);
 ErrorStatus lex_verror(const char *path, int line, int col, enum ErrorCode code, const char *fmt, va_list ap);
 
-ErrorStatus parse_error(const char *path, int line, int col, enum ErrorCode code, const char *fmt, ...);
-ErrorStatus parse_verror(const char *path, int line, int col, enum ErrorCode code, const char *fmt, va_list ap);
+_Noreturn void parse_error(const char *path, int line, int col, enum ErrorCode code, const char *fmt, ...);
+_Noreturn void parse_verror(const char *path, int line, int col, enum ErrorCode code, const char *fmt, va_list ap);
 
-ErrorStatus codegen_error(Interp *interp, int line, int col, enum ErrorCode code, const char *fmt, ...);
+_Noreturn void codegen_error(Interp *interp, int line, int col, enum ErrorCode code, const char *fmt, ...);
 
-ErrorStatus runtime_error(Interp *interp, int line, int col, enum ErrorCode code, const char *fmt, ...);
+_Noreturn void runtime_error(Interp *interp, int line, int col, enum ErrorCode code, const char *fmt, ...);
 
-ErrorStatus io_error(const char *path, enum ErrorCode code, const char *fmt, ...);
+_Noreturn void io_error(const char *path, enum ErrorCode code, const char *fmt, ...);
 
 void bem_err(const char *fmt, ...);
 void cli_usage(void);
 void cli_version(void);
 void cli_error(const char *fmt, ...);
 
-void error_exit(enum ErrorCode code, const char *fmt, ...);
+_Noreturn void error_exit(enum ErrorCode code, const char *fmt, ...);
 
 void error_warn(enum ErrorCode code, const char *fmt, ...);
 

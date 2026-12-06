@@ -59,23 +59,25 @@ char *read_resolve_path(const char *path, const char *source_path) {
     return xstrndup(path, strlen(path));
 }
 
-unsigned char *read_path_bytes(const char *path, size_t *out_n) {
+static unsigned char *read_path_bytes_impl(const char *path, size_t *out_n, bool report) {
     FILE *f = fopen(path, "rb");
     if (!f) {
-        io_error(path, ERR_IO_READ_FILE, ERR_MSG_IO_READ_FILE, path, strerror(errno));
+        if (report) io_error(path, ERR_IO_READ_FILE, ERR_MSG_IO_READ_FILE, path, strerror(errno));
         return NULL;
     }
 
     if (fseek(f, 0, SEEK_END) != 0) {
-        io_error(path, ERR_IO_SEEK_FILE, ERR_MSG_IO_SEEK_FILE, path, strerror(errno));
+        int e = errno;
         fclose(f);
+        if (report) io_error(path, ERR_IO_SEEK_FILE, ERR_MSG_IO_SEEK_FILE, path, strerror(e));
         return NULL;
     }
 
     long sz = ftell(f);
     if (sz < 0) {
-        io_error(path, ERR_IO_SIZE_FILE, ERR_MSG_IO_SIZE_FILE, path, strerror(errno));
+        int e = errno;
         fclose(f);
+        if (report) io_error(path, ERR_IO_SIZE_FILE, ERR_MSG_IO_SIZE_FILE, path, strerror(e));
         return NULL;
     }
 
@@ -85,8 +87,8 @@ unsigned char *read_path_bytes(const char *path, size_t *out_n) {
     bool bad = ferror(f) != 0;
     fclose(f);
     if (bad || got != (size_t)sz) {
-        io_error(path, ERR_IO_READ_BYTES, ERR_MSG_IO_READ_BYTES, path);
         free(buf);
+        if (report) io_error(path, ERR_IO_READ_BYTES, ERR_MSG_IO_READ_BYTES, path);
         return NULL;
     }
 
@@ -94,9 +96,17 @@ unsigned char *read_path_bytes(const char *path, size_t *out_n) {
     return buf;
 }
 
+unsigned char *read_path_bytes(const char *path, size_t *out_n) {
+    return read_path_bytes_impl(path, out_n, true);
+}
+
+unsigned char *read_path_bytes_quiet(const char *path, size_t *out_n) {
+    return read_path_bytes_impl(path, out_n, false);
+}
+
 unsigned char *read_file_bytes(const char *path, const char *source_path, size_t *out_n) {
     char *resolved = read_resolve_path(path, source_path);
-    unsigned char *buf = read_path_bytes(resolved, out_n);
+    unsigned char *buf = read_path_bytes_quiet(resolved, out_n);
     free(resolved);
     return buf;
 }
@@ -157,14 +167,12 @@ static bool stmt_declaration_only(const Stmt *s) {
     }
 }
 
-static bool dep_parse(Dep *d, const char *site_path, int line, int col) {
+static void dep_parse(Dep *d, const char *site_path, int line, int col) {
     size_t n = 0;
-    unsigned char *src = read_path_bytes(d->path, &n);
-    if (!src) {
+    unsigned char *src = read_path_bytes_quiet(d->path, &n);
+    if (!src)
         parse_error(site_path, line, col, ERR_CODEGEN_INCLUDE_LOAD,
                     ERR_MSG_CODEGEN_INCLUDE_LOAD, d->path);
-        return false;
-    }
 
     Lexer lx;
     memset(&lx, 0, sizeof lx);
@@ -173,26 +181,28 @@ static bool dep_parse(Dep *d, const char *site_path, int line, int col) {
     lx.line = 1;
     lx.col = 1;
     lx.path = d->path;
-    if (!lex_all(&lx)) {
-        free(src);
-        free(lx.toks);
-        return false;
-    }
 
     Parser p;
     memset(&p, 0, sizeof p);
-    p.t = lx.toks;
-    p.n = lx.n;
     p.path = d->path;
     StmtList prog;
     memset(&prog, 0, sizeof prog);
-    if (setjmp(p.jb)) {
+
+    ErrorCtx ctx;
+    ERROR_PUSH(ctx);
+    if (ERROR_TRY(ctx)) {
         free(src);
         free(lx.toks);
-        return false;
+        ERROR_POP(ctx);
+        error_raise();
     }
 
+    lex_all(&lx);
+    p.t = lx.toks;
+    p.n = lx.n;
     parse_program(&p, &prog);
+    ERROR_POP(ctx);
+
     free(src);
     free(lx.toks);
 
@@ -201,32 +211,25 @@ static bool dep_parse(Dep *d, const char *site_path, int line, int col) {
     d->owns_prog = true;
     for (size_t i = 0; i < prog.n; i++)
         if (!stmt_declaration_only(prog.v[i])) d->inert = false;
-    return true;
 }
 
-static bool dep_scan(Dep *d) {
+static void dep_scan(Dep *d) {
     d->visiting = true;
     for (size_t i = 0; i < d->prog.n; i++) {
         Stmt *s = d->prog.v[i];
         if (s->kind != S_INCLUDE) continue;
         Dep *child = dep_find(s->name);
         if (child) {
-            if (child->visiting) {
+            if (child->visiting)
                 parse_error(d->path, s->line, s->col, ERR_CODEGEN_INCLUDE_CIRCULAR,
                             ERR_MSG_CODEGEN_INCLUDE_CIRCULAR, child->path);
-                d->visiting = false;
-                return false;
-            }
             continue;
         }
         child = dep_new(s->name);
-        if (!dep_parse(child, d->path, s->line, s->col) || !dep_scan(child)) {
-            d->visiting = false;
-            return false;
-        }
+        dep_parse(child, d->path, s->line, s->col);
+        dep_scan(child);
     }
     d->visiting = false;
-    return true;
 }
 
 static bool expr_refs(const Expr *e, const char *name) {
@@ -329,15 +332,14 @@ static void dep_closure(void) {
     }
 }
 
-bool dep_graph_load(const char *root_path, StmtList *root_prog) {
+void dep_graph_load(const char *root_path, StmtList *root_prog) {
     Dep *root = dep_new(root_path);
     root->prog = *root_prog;
     root->owns_prog = false;
     root->inert = false;
     root->required = true;
-    if (!dep_scan(root)) return false;
+    dep_scan(root);
     dep_closure();
-    return true;
 }
 
 void dep_graph_free(void) {

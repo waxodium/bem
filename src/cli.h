@@ -758,7 +758,6 @@ static bool same_regions(Interp *interp) {
 static char *lex_source(const char *path, Lexer *lx) {
     size_t got = 0;
     char *src = (char *)read_source_file(path, &got);
-    if (!src) return NULL;
     src[got] = '\0';
 
     memset(lx, 0, sizeof *lx);
@@ -767,12 +766,19 @@ static char *lex_source(const char *path, Lexer *lx) {
     lx->line = 1;
     lx->col = 1;
     lx->path = path;
-    if (!lex_all(lx)) {
+
+    ErrorCtx ctx;
+    ERROR_PUSH(ctx);
+    if (ERROR_TRY(ctx)) {
         free(src);
         free(lx->toks);
-        return NULL;
+        lx->toks = NULL;
+        ERROR_POP(ctx);
+        error_raise();
     }
 
+    lex_all(lx);
+    ERROR_POP(ctx);
     return src;
 }
 
@@ -804,38 +810,64 @@ static void dump_tokens(const Lexer *lx) {
 
 static int cmd_token(const char *source) {
     Lexer lx;
-    char *src = lex_source(source, &lx);
-    if (!src) return 1;
+    memset(&lx, 0, sizeof lx);
+    char *src = NULL;
+
+    ErrorCtx ctx;
+    ERROR_PUSH(ctx);
+    if (ERROR_TRY(ctx)) {
+        free(src);
+        free(lx.toks);
+        ERROR_POP(ctx);
+        return 1;
+    }
+
+    src = lex_source(source, &lx);
     dump_tokens(&lx);
+
     free(src);
     free(lx.toks);
+    ERROR_POP(ctx);
     return 0;
 }
 
 static int cmd_build(const char *source) {
     Lexer lx;
-    char *src = lex_source(source, &lx);
-    if (!src) return 1;
-
+    memset(&lx, 0, sizeof lx);
+    char *src = NULL;
+    char *derived = NULL;
     Parser p;
     memset(&p, 0, sizeof p);
+    StmtList prog;
+    memset(&prog, 0, sizeof prog);
+    Interp interp;
+    memset(&interp, 0, sizeof interp);
+
+    ErrorCtx ctx;
+    ERROR_PUSH(ctx);
+    if (ERROR_TRY(ctx)) {
+        free(src);
+        free(lx.toks);
+        free(derived);
+        free(prog.v);
+        free(interp.out.data);
+        free(interp.output_path);
+        free(interp.inc_paths);
+        dep_graph_free();
+        ast_arena_free();
+        ERROR_POP(ctx);
+        return 1;
+    }
+
+    src = lex_source(source, &lx);
+
     p.t = lx.toks;
     p.n = lx.n;
     p.path = source;
     p.root = true;
-    StmtList prog;
-    memset(&prog, 0, sizeof prog);
-    if (setjmp(p.jb)) {
-        free(src);
-        free(lx.toks);
-        ast_arena_free();
-        return 1;
-    }
 
     parse_program(&p, &prog);
 
-    Interp interp;
-    memset(&interp, 0, sizeof interp);
     interp.fns = p.fns;
     interp.source_path = source;
     interp.out.little = true;
@@ -844,25 +876,7 @@ static int cmd_build(const char *source) {
     if (prog.n > 0 && prog.v[0]->kind == S_OUTPUT)
         interp.output_path = xstrndup(prog.v[0]->name, strlen(prog.v[0]->name));
 
-    if (!dep_graph_load(source, &prog)) {
-        free(src);
-        free(lx.toks);
-        free(interp.inc_paths);
-        free(interp.output_path);
-        dep_graph_free();
-        ast_arena_free();
-        return 1;
-    }
-
-    if (setjmp(interp.jb)) {
-        free(src);
-        free(lx.toks);
-        free(interp.inc_paths);
-        free(interp.output_path);
-        dep_graph_free();
-        ast_arena_free();
-        return 1;
-    }
+    dep_graph_load(source, &prog);
 
     for (int pass = 0; pass < MAX_PASSES; pass++) {
         interp.pass = pass;
@@ -893,22 +907,23 @@ static int cmd_build(const char *source) {
 
     int rc = 0;
     const char *out_path = interp.output_path;
-    char *derived = NULL;
     if (!out_path) {
         derived = out_default_path(source);
         out_path = derived;
     }
 
     if (!out_save(&interp.out, out_path)) rc = 1;
-    free(derived);
 
+    free(derived);
     free(src);
     free(lx.toks);
+    free(prog.v);
     free(interp.out.data);
     free(interp.output_path);
     free(interp.inc_paths);
     dep_graph_free();
     ast_arena_free();
+    ERROR_POP(ctx);
     return rc;
 }
 

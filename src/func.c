@@ -329,7 +329,7 @@ static Value compile_module(Interp *interp, const char *path, int line, int col)
     }
 
     size_t n = 0;
-    unsigned char *src = read_path_bytes(path, &n);
+    unsigned char *src = read_path_bytes_quiet(path, &n);
     if (!src)
         codegen_error(interp, line, col, ERR_CODEGEN_INPUT_LOAD, ERR_MSG_CODEGEN_INPUT_LOAD);
 
@@ -340,26 +340,28 @@ static Value compile_module(Interp *interp, const char *path, int line, int col)
     lx.line = 1;
     lx.col = 1;
     lx.path = path;
-    if (!lex_all(&lx)) {
-        free(src);
-        free(lx.toks);
-        longjmp(interp->jb, 1);
-    }
 
     Parser p;
     memset(&p, 0, sizeof p);
-    p.t = lx.toks;
-    p.n = lx.n;
     p.path = path;
     StmtList prog;
     memset(&prog, 0, sizeof prog);
-    if (setjmp(p.jb)) {
+
+    ErrorCtx ctx;
+    ERROR_PUSH(ctx);
+    if (ERROR_TRY(ctx)) {
         free(src);
         free(lx.toks);
-        longjmp(interp->jb, 1);
+        ERROR_POP(ctx);
+        error_raise();
     }
 
+    lex_all(&lx);
+    p.t = lx.toks;
+    p.n = lx.n;
     parse_program(&p, &prog);
+    ERROR_POP(ctx);
+
     free(src);
     free(lx.toks);
 
@@ -478,7 +480,7 @@ static void emit_include(Interp *interp, Stmt *s) {
     }
 
     size_t n = 0;
-    unsigned char *src = read_path_bytes(path, &n);
+    unsigned char *src = read_path_bytes_quiet(path, &n);
     if (!src)
         codegen_error(interp, s->line, s->col, ERR_CODEGEN_INPUT_LOAD, ERR_MSG_CODEGEN_INPUT_LOAD);
 
@@ -489,29 +491,29 @@ static void emit_include(Interp *interp, Stmt *s) {
     lx.line = 1;
     lx.col = 1;
     lx.path = path;
-    if (!lex_all(&lx)) {
-        free(src);
-        free(lx.toks);
-        free(path);
-        longjmp(interp->jb, 1);
-    }
 
     Parser p;
     memset(&p, 0, sizeof p);
-    p.t = lx.toks;
-    p.n = lx.n;
     p.path = path;
     p.fns = interp->fns;
     StmtList prog;
     memset(&prog, 0, sizeof prog);
-    if (setjmp(p.jb)) {
+
+    ErrorCtx ctx;
+    ERROR_PUSH(ctx);
+    if (ERROR_TRY(ctx)) {
         free(src);
         free(lx.toks);
         free(path);
-        longjmp(interp->jb, 1);
+        ERROR_POP(ctx);
+        error_raise();
     }
 
+    lex_all(&lx);
+    p.t = lx.toks;
+    p.n = lx.n;
     parse_program(&p, &prog);
+    ERROR_POP(ctx);
     interp->fns = p.fns;
 
     include_push(interp, path);

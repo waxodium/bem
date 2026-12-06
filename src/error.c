@@ -1,5 +1,12 @@
 #include "bem.h"
 
+ErrorCtx *error_ctx;
+
+_Noreturn void error_raise(void) {
+    if (error_ctx) longjmp(error_ctx->jb, 1);
+    exit(1);
+}
+
 static void report_v(const char *path, int line, int col, const char *fmt, va_list ap) {
     fprintf(stderr, "bem: %s:%d:%d: error: ", path, line, col);
     vfprintf(stderr, fmt, ap);
@@ -58,51 +65,49 @@ ErrorStatus lex_error(const char *path, int line, int col, enum ErrorCode code, 
     return status;
 }
 
-ErrorStatus parse_verror(const char *path, int line, int col, enum ErrorCode code, const char *fmt, va_list ap) {
+_Noreturn void parse_verror(const char *path, int line, int col, enum ErrorCode code, const char *fmt, va_list ap) {
     (void)code;
     report_v(path, line, col, fmt, ap);
-    return ERR_PARSE;
+    error_raise();
 }
 
-ErrorStatus parse_error(const char *path, int line, int col, enum ErrorCode code, const char *fmt, ...) {
+_Noreturn void parse_error(const char *path, int line, int col, enum ErrorCode code, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    ErrorStatus status = parse_verror(path, line, col, code, fmt, ap);
+    parse_verror(path, line, col, code, fmt, ap);
     va_end(ap);
-    return status;
+    error_raise();
 }
 
-ErrorStatus codegen_error(Interp *interp, int line, int col, enum ErrorCode code, const char *fmt, ...) {
-    va_list ap;
-    (void)code;
-    va_start(ap, fmt);
-    report_v(interp->source_path, line, col, fmt, ap);
-    va_end(ap);
-    longjmp(interp->jb, 1);
-    return ERR_CODEGEN;
-}
-
-ErrorStatus runtime_error(Interp *interp, int line, int col, enum ErrorCode code, const char *fmt, ...) {
+_Noreturn void codegen_error(Interp *interp, int line, int col, enum ErrorCode code, const char *fmt, ...) {
     va_list ap;
     (void)code;
     va_start(ap, fmt);
     report_v(interp->source_path, line, col, fmt, ap);
     va_end(ap);
-    longjmp(interp->jb, 1);
-    return ERR_RUNTIME;
+    error_raise();
 }
 
-ErrorStatus io_error(const char *path, enum ErrorCode code, const char *fmt, ...) {
+_Noreturn void runtime_error(Interp *interp, int line, int col, enum ErrorCode code, const char *fmt, ...) {
+    va_list ap;
+    (void)code;
+    va_start(ap, fmt);
+    report_v(interp->source_path, line, col, fmt, ap);
+    va_end(ap);
+    error_raise();
+}
+
+_Noreturn void io_error(const char *path, enum ErrorCode code, const char *fmt, ...) {
     va_list ap;
     (void)path;
     (void)code;
     va_start(ap, fmt);
     message_v("bem: ", fmt, ap);
     va_end(ap);
-    return ERR_IO;
+    error_raise();
 }
 
-void error_exit(enum ErrorCode code, const char *fmt, ...) {
+_Noreturn void error_exit(enum ErrorCode code, const char *fmt, ...) {
     va_list ap;
     (void)code;
     va_start(ap, fmt);

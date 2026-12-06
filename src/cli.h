@@ -28,11 +28,45 @@ Value vbytes(unsigned char *p, size_t n) {
     return v;
 }
 
-Binding *lookup(Interp *interp, const char *name) {
+static Binding *lookup_exact(Interp *interp, const char *name) {
     for (Scope *s = interp->scope; s; s = s->parent)
         for (Binding *b = s->vars; b; b = b->next)
             if (!strcmp(b->name, name)) return b;
     return NULL;
+}
+
+Binding *lookup(Interp *interp, const char *name) {
+    Binding *b = lookup_exact(interp, name);
+    if (b || !interp->ns) return b;
+    size_t nl = strlen(interp->ns), ml = strlen(name);
+    char *q = xmalloc(nl + ml + 2);
+    memcpy(q, interp->ns, nl);
+    q[nl] = '.';
+    memcpy(q + nl + 1, name, ml + 1);
+    b = lookup_exact(interp, q);
+    free(q);
+    return b;
+}
+
+static Fn *find_fn(Interp *interp, const char *name) {
+    for (Fn *fn = interp->fns; fn; fn = fn->next)
+        if (!strcmp(fn->name, name)) return fn;
+    if (!interp->ns) return NULL;
+    size_t nl = strlen(interp->ns), ml = strlen(name);
+    char *q = xmalloc(nl + ml + 2);
+    memcpy(q, interp->ns, nl);
+    q[nl] = '.';
+    memcpy(q + nl + 1, name, ml + 1);
+    Fn *found = NULL;
+    for (Fn *fn = interp->fns; fn; fn = fn->next) {
+        if (!strcmp(fn->name, q)) {
+            found = fn;
+            break;
+        }
+    }
+
+    free(q);
+    return found;
 }
 
 Region *find_prev_region(Interp *interp, const char *name) {
@@ -260,6 +294,8 @@ static Value call_function(Interp *interp, Expr *e, Fn *fn) {
 
     interp->scope = &sc;
     interp->depth++;
+    const char *outer_ns = interp->ns;
+    if (fn->ns) interp->ns = fn->ns;
     bool outer_returning = interp->returning;
     Value outer_ret = interp->ret;
     interp->returning = false;
@@ -276,6 +312,7 @@ static Value call_function(Interp *interp, Expr *e, Fn *fn) {
 
     interp->returning = outer_returning;
     interp->ret = outer_ret;
+    interp->ns = outer_ns;
     interp->depth--;
     interp->scope = sc.parent;
     return result;
@@ -335,8 +372,7 @@ Value eval(Interp *interp, Expr *e) {
             bool handled = false;
             Value v = builtin_call(interp, e, &handled);
             if (handled) return v;
-            Fn *fn = interp->fns;
-            while (fn && strcmp(fn->name, e->name)) fn = fn->next;
+            Fn *fn = find_fn(interp, e->name);
             if (!fn)
                 runtime_error(interp, e->line, e->col, ERR_RUNTIME_UNDEF_FUNC,
                               ERR_MSG_RUNTIME_UNDEF_FUNC, e->name);
@@ -550,6 +586,99 @@ void exec_stmt(Interp *interp, Stmt *s) {
                               ERR_MSG_RUNTIME_UNKNOWN_STMT);
             break;
 
+        case S_NAMESPACE: {
+            const char *outer_ns = interp->ns;
+            interp->ns = s->name;
+            for (size_t i = 0; i < s->nbody && !interp->returning; i++)
+                exec_stmt(interp, s->body[i]);
+            interp->ns = outer_ns;
+            break;
+        }
+
+        case S_IMPORT: {
+            Output outer_out = interp->out;
+            Region saved_prev[MAX_REGIONS];
+            Region saved_cur[MAX_REGIONS];
+            size_t saved_nprev = interp->nprev;
+            size_t saved_ncur = interp->ncur;
+            memcpy(saved_prev, interp->prev, saved_nprev * sizeof(saved_prev[0]));
+            memcpy(saved_cur, interp->cur, saved_ncur * sizeof(saved_cur[0]));
+            const unsigned char *saved_in = interp->in;
+            size_t saved_in_n = interp->in_n;
+            size_t saved_in_pos = interp->in_pos;
+            size_t saved_in_bit = interp->in_bit;
+            bool saved_has_input = interp->has_input;
+            const char *saved_source = interp->source_path;
+            const char *saved_ns = interp->ns;
+            bool saved_returning = interp->returning;
+            Value saved_ret = interp->ret;
+            Scope *saved_scope = interp->scope;
+
+            memset(&interp->out, 0, sizeof interp->out);
+            interp->out.little = true;
+            interp->nprev = 0;
+            interp->ncur = 0;
+            interp->in = NULL;
+            interp->in_n = 0;
+            interp->in_pos = 0;
+            interp->in_bit = 0;
+            interp->has_input = false;
+            interp->source_path = s->name;
+            interp->ns = s->module_prefix;
+            interp->returning = false;
+            interp->ret = vint(0);
+
+            Scope module_scope;
+            module_scope.parent = NULL;
+            module_scope.vars = NULL;
+            interp->scope = &module_scope;
+
+            for (size_t i = 0; i < s->nmodule && !interp->returning; i++)
+                exec_stmt(interp, s->module_prog[i]);
+
+            const unsigned char *module_in = interp->in;
+            free(interp->out.data);
+            if (module_in != saved_in) free((void *)module_in);
+
+            interp->scope = saved_scope;
+            if (saved_scope) {
+                for (Binding *b = module_scope.vars; b; b = b->next) {
+                    if (b->name[0] != '@') continue;
+                    Binding *copy = xmalloc(sizeof *copy);
+                    *copy = *b;
+                    copy->next = saved_scope->vars;
+                    saved_scope->vars = copy;
+                }
+            }
+
+            interp->out = outer_out;
+            memcpy(interp->prev, saved_prev, saved_nprev * sizeof(saved_prev[0]));
+            memcpy(interp->cur, saved_cur, saved_ncur * sizeof(saved_cur[0]));
+            interp->nprev = saved_nprev;
+            interp->ncur = saved_ncur;
+            interp->in = saved_in;
+            interp->in_n = saved_in_n;
+            interp->in_pos = saved_in_pos;
+            interp->in_bit = saved_in_bit;
+            interp->has_input = saved_has_input;
+            interp->source_path = saved_source;
+            interp->ns = saved_ns;
+            interp->returning = saved_returning;
+            interp->ret = saved_ret;
+
+            for (size_t i = 0; i < s->nimports; i++) {
+                ImportBinding *b = &s->imports[i];
+                if (b->is_fn) continue;
+                Binding *mb = lookup_exact(interp, b->module_name);
+                if (!mb)
+                    codegen_error(interp, s->line, s->col, ERR_RUNTIME_UNDEF_VAR,
+                                  ERR_MSG_RUNTIME_UNDEF_VAR, b->module_name);
+                decl_bind(interp, b->local_name, mb->v, b->type, true, s->line, s->col);
+            }
+
+            break;
+        }
+
         case S_OUTPUT:
             break;
 
@@ -737,6 +866,7 @@ static int cmd_build(const char *source) {
 
     for (int pass = 0; pass < MAX_PASSES; pass++) {
         interp.pass = pass;
+        interp.ns = NULL;
         interp.ninc = 0;
         include_push(&interp, (char *)source);
         interp.out.n = 0;

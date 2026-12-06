@@ -48,6 +48,11 @@ typedef enum {
 #define ERR_MSG_PARSE_INCLUDE_PATH "invalid include path"
 #define ERR_MSG_PARSE_OUTPUT_POSITION "output must be the first declaration in the source file"
 #define ERR_MSG_PARSE_OUTPUT_DUP "duplicate output declaration"
+#define ERR_MSG_PARSE_IMPORT_PATH "import path '%s' is not a .bem source module"
+#define ERR_MSG_PARSE_IMPORT_DUP "identifier '%s' has already been declared"
+#define ERR_MSG_PARSE_IMPORT_STRING "import requires a string path"
+#define ERR_MSG_PARSE_MODULE_EXPORT "module '%s' does not export '%s'"
+#define ERR_MSG_PARSE_EXPORT_TARGET "expected 'fn' or 'const' after 'export'"
 
 #define ERR_MSG_RUNTIME_REQ_INT "%s requires an integer, got bytes"
 #define ERR_MSG_RUNTIME_REQ_BYTES "expected a bytes value"
@@ -105,6 +110,8 @@ typedef enum {
 #define ERR_MSG_CODEGEN_WRITE_RANGE "write() takes one byte or a bytes value, %lld is out of range"
 #define ERR_MSG_CODEGEN_INCLUDE_CIRCULAR "circular inclusion of '%s'"
 #define ERR_MSG_CODEGEN_INCLUDE_LOAD "cannot load included source '%s'"
+#define ERR_MSG_CODEGEN_MODULE_LOAD "cannot load module '%s'"
+#define ERR_MSG_CODEGEN_IMPORT_CIRCULAR "circular import of '%s'"
 
 #define ERR_MSG_IO_CREATE_FILE "cannot create '%s': %s"
 #define ERR_MSG_IO_WRITE_FILE "error writing '%s'"
@@ -151,6 +158,11 @@ enum ErrorCode {
     ERR_PARSE_INCLUDE_PATH,
     ERR_PARSE_OUTPUT_POSITION,
     ERR_PARSE_OUTPUT_DUP,
+    ERR_PARSE_IMPORT_PATH,
+    ERR_PARSE_IMPORT_DUP,
+    ERR_PARSE_IMPORT_STRING,
+    ERR_PARSE_MODULE_EXPORT,
+    ERR_PARSE_EXPORT_TARGET,
 
     ERR_RUNTIME_REQ_INT,
     ERR_RUNTIME_REQ_BYTES,
@@ -208,6 +220,8 @@ enum ErrorCode {
     ERR_CODEGEN_WRITE_RANGE,
     ERR_CODEGEN_INCLUDE_LOAD,
     ERR_CODEGEN_INCLUDE_CIRCULAR,
+    ERR_CODEGEN_MODULE_LOAD,
+    ERR_CODEGEN_IMPORT_CIRCULAR,
 
     ERR_IO_CREATE_FILE,
     ERR_IO_WRITE_FILE,

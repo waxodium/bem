@@ -24,6 +24,14 @@ static Token *cur(Parser *p) {
     return tok_at(p, 0);
 }
 
+static void advance(Parser *p) {
+    p->at = p->at + 1;
+}
+
+static void advance_by(Parser *p, size_t n) {
+    p->at = p->at + n;
+}
+
 static void perr_at(Parser *p, Token *t, enum ErrorCode code, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
@@ -45,7 +53,7 @@ static Keyword tok_kw(Parser *p, size_t off) {
 
 static bool eat_sym(Parser *p, int s) {
     if (!sym_at(p, 0, s)) return false;
-    p->at++;
+    advance(p);
     return true;
 }
 
@@ -69,7 +77,7 @@ static void expect_sym(Parser *p, int s) {
 
 static bool eat_kw(Parser *p, Keyword k) {
     if (tok_kw(p, 0) != k) return false;
-    p->at++;
+    advance(p);
     return true;
 }
 
@@ -81,7 +89,7 @@ static Token *expect_ident(Parser *p) {
         perr_at(p, t, ERR_PARSE_EXPECTED_IDENT, ERR_MSG_PARSE_EXPECTED_IDENT);
     }
 
-    p->at++;
+    advance(p);
     return t;
 }
 
@@ -152,6 +160,42 @@ static Stmt *new_stmt(StmtKind k, Token *t) {
     return s;
 }
 
+static const char *ast_strdup(const char *s) {
+    size_t n = strlen(s) + 1;
+    char *d = ast_alloc(n);
+    memcpy(d, s, n);
+    return d;
+}
+
+static const char *join_name(const char *a, const char *b) {
+    size_t alen = strlen(a);
+    size_t blen = strlen(b);
+    char *out = ast_alloc(alen + blen + 2);
+    memcpy(out, a, alen);
+    out[alen] = '.';
+    memcpy(out + alen + 1, b, blen + 1);
+    return out;
+}
+
+static const char *qualify(const char *prefix, const char *name) {
+    if (!prefix || prefix[0] == '\0') return name;
+    return join_name(prefix, name);
+}
+
+static bool is_declared(Parser *p, const char *name) {
+    for (Decl *d = p->decls; d; d = d->next)
+        if (!strcmp(d->name, name)) return true;
+    return false;
+}
+
+static void add_declared(Parser *p, const char *name) {
+    if (is_declared(p, name)) return;
+    Decl *d = ast_alloc(sizeof *d);
+    d->name = name;
+    d->next = p->decls;
+    p->decls = d;
+}
+
 static Type parse_type(Parser *p) {
     Token *t = expect_ident(p);
     Type ty;
@@ -166,11 +210,11 @@ static Type parse_type(Parser *p) {
         default: perr_at(p, t, ERR_PARSE_UNKNOWN_TYPE, ERR_MSG_PARSE_UNKNOWN_TYPE, t->text);
     }
     if ((ty.kind == TY_INT || ty.kind == TY_UINT) && sym_at(p, 0, SYM_LT)) {
-        p->at++;
+        advance(p);
         Token *w = cur(p);
         if (w->kind != TK_INT)
             perr_at(p, w, ERR_PARSE_EXPECTED_WIDTH, ERR_MSG_PARSE_EXPECTED_WIDTH);
-        p->at++;
+        advance(p);
         if (w->ival < 1 || w->ival > 64)
             perr_at(p, w, ERR_PARSE_WIDTH_RANGE, ERR_MSG_PARSE_WIDTH_RANGE);
         ty.bits = (int)w->ival;
@@ -185,14 +229,14 @@ static Expr *parse_shift(Parser *p);
 static Expr *parse_primary(Parser *p) {
     Token *t = cur(p);
     if (t->kind == TK_INT) {
-        p->at++;
+        advance(p);
         Expr *e = new_expr(E_INT, t);
         e->ival = t->ival;
         return e;
     }
 
     if (t->kind == TK_STRING) {
-        p->at++;
+        advance(p);
         Expr *e = new_expr(E_STRING, t);
         e->data = t->data;
         e->ndata = t->ndata;
@@ -200,7 +244,7 @@ static Expr *parse_primary(Parser *p) {
     }
 
     if (t->kind == TK_BYTES) {
-        p->at++;
+        advance(p);
         Expr *e = new_expr(E_BYTES, t);
         e->data = t->data;
         e->ndata = t->ndata;
@@ -210,7 +254,7 @@ static Expr *parse_primary(Parser *p) {
     if (t->kind == TK_IDENT) {
         Keyword kw = keyword_lookup(t->text);
         if (kw == KW_TRUE || kw == KW_FALSE) {
-            p->at++;
+            advance(p);
             Expr *e = new_expr(E_BOOL, t);
             e->ival = 0;
             if (kw == KW_TRUE) {
@@ -221,7 +265,7 @@ static Expr *parse_primary(Parser *p) {
         }
 
         if (kw == KW_READ && sym_at(p, 1, SYM_LT)) {
-            p->at += 2;
+            advance_by(p, 2);
             Expr *e = new_expr(E_READ_BYTES, t);
             e->a = parse_shift(p);
             expect_sym(p, SYM_GT);
@@ -229,34 +273,41 @@ static Expr *parse_primary(Parser *p) {
         }
 
         if (kw == KW_READBITS && sym_at(p, 1, SYM_LT)) {
-            p->at += 2;
+            advance_by(p, 2);
             Expr *e = new_expr(E_READ_BITS, t);
             e->a = parse_shift(p);
             expect_sym(p, SYM_GT);
             return e;
         }
 
-        if (sym_at(p, 1, SYM_LPAREN)) {
-            if (kw == KW_INCLUDE) {
-                p->at += 2;
-                Expr *e = new_expr(E_INCLUDE, t);
-                e->a = parse_expr(p);
-                expect_sym(p, SYM_RPAREN);
-                return e;
-            }
+        if (kw == KW_INCLUDE && sym_at(p, 1, SYM_LPAREN)) {
+            advance_by(p, 2);
+            Expr *e = new_expr(E_INCLUDE, t);
+            e->a = parse_expr(p);
+            expect_sym(p, SYM_RPAREN);
+            return e;
+        }
 
-            if (kw == KW_OFFSET || kw == KW_SIZE) {
-                p->at += 2;
-                Expr *e = new_expr(E_META, t);
-                e->name = t->text;
-                if (!sym_at(p, 0, SYM_RPAREN)) e->a = parse_expr(p);
-                expect_sym(p, SYM_RPAREN);
-                return e;
-            }
-
-            p->at += 2;
-            Expr *e = new_expr(E_CALL, t);
+        if ((kw == KW_OFFSET || kw == KW_SIZE) && sym_at(p, 1, SYM_LPAREN)) {
+            advance_by(p, 2);
+            Expr *e = new_expr(E_META, t);
             e->name = t->text;
+            if (!sym_at(p, 0, SYM_RPAREN)) e->a = parse_expr(p);
+            expect_sym(p, SYM_RPAREN);
+            return e;
+        }
+
+        const char *qname = t->text;
+        size_t off = 1;
+        while (sym_at(p, off, SYM_DOT) && tok_at(p, off + 1)->kind == TK_IDENT) {
+            qname = join_name(qname, tok_at(p, off + 1)->text);
+            off += 2;
+        }
+
+        if (sym_at(p, off, SYM_LPAREN)) {
+            advance_by(p, off + 1);
+            Expr *e = new_expr(E_CALL, t);
+            e->name = qname;
             if (!sym_at(p, 0, SYM_RPAREN)) {
                 size_t cap = 4;
                 e->args = xmalloc(cap * sizeof(*e->args));
@@ -275,14 +326,14 @@ static Expr *parse_primary(Parser *p) {
             return e;
         }
 
-        p->at++;
+        advance_by(p, off);
         Expr *e = new_expr(E_IDENT, t);
-        e->name = t->text;
+        e->name = qname;
         return e;
     }
 
     if (sym_at(p, 0, SYM_LPAREN)) {
-        p->at++;
+        advance(p);
         Expr *e = parse_expr(p);
         expect_sym(p, SYM_RPAREN);
         return e;
@@ -300,7 +351,7 @@ static Expr *parse_postfix(Parser *p) {
     Expr *e = parse_primary(p);
     while (sym_at(p, 0, SYM_LBRACKET)) {
         Token *t = cur(p);
-        p->at++;
+        advance(p);
         Expr *lo = parse_expr(p);
         if (eat_sym(p, SYM_COLON)) {
             Expr *hi = parse_expr(p);
@@ -327,7 +378,7 @@ static Expr *parse_unary(Parser *p) {
     if (t->kind == TK_SYM &&
         (t->sym == SYM_BANG || t->sym == SYM_TILDE ||
          t->sym == SYM_PLUS || t->sym == SYM_MINUS)) {
-        p->at++;
+        advance(p);
         Expr *e = new_expr(E_UNARY, t);
         e->op = t->sym;
         e->a = parse_unary(p);
@@ -356,7 +407,7 @@ static Expr *parse_mul(Parser *p) {
         else if (sym_at(p, 0, SYM_SLASH)) op = SYM_SLASH;
         else if (sym_at(p, 0, SYM_PERCENT)) op = SYM_PERCENT;
         else break;
-        p->at++;
+        advance(p);
         e = make_binary(e, op, parse_unary(p));
     }
 
@@ -370,7 +421,7 @@ static Expr *parse_add(Parser *p) {
         if (sym_at(p, 0, SYM_PLUS)) op = SYM_PLUS;
         else if (sym_at(p, 0, SYM_MINUS)) op = SYM_MINUS;
         else break;
-        p->at++;
+        advance(p);
         e = make_binary(e, op, parse_mul(p));
     }
 
@@ -384,7 +435,7 @@ static Expr *parse_shift(Parser *p) {
         if (sym_at(p, 0, SYM_SHL)) op = SYM_SHL;
         else if (sym_at(p, 0, SYM_SHR)) op = SYM_SHR;
         else break;
-        p->at++;
+        advance(p);
         e = make_binary(e, op, parse_add(p));
     }
 
@@ -400,7 +451,7 @@ static Expr *parse_cmp(Parser *p) {
         else if (sym_at(p, 0, SYM_LE)) op = SYM_LE;
         else if (sym_at(p, 0, SYM_GE)) op = SYM_GE;
         else break;
-        p->at++;
+        advance(p);
         e = make_binary(e, op, parse_shift(p));
     }
 
@@ -414,7 +465,7 @@ static Expr *parse_eq(Parser *p) {
         if (sym_at(p, 0, SYM_EQ)) op = SYM_EQ;
         else if (sym_at(p, 0, SYM_NE)) op = SYM_NE;
         else break;
-        p->at++;
+        advance(p);
         e = make_binary(e, op, parse_cmp(p));
     }
 
@@ -424,7 +475,7 @@ static Expr *parse_eq(Parser *p) {
 static Expr *parse_bitand(Parser *p) {
     Expr *e = parse_eq(p);
     while (sym_at(p, 0, SYM_AMP)) {
-        p->at++;
+        advance(p);
         e = make_binary(e, SYM_AMP, parse_eq(p));
     }
 
@@ -434,7 +485,7 @@ static Expr *parse_bitand(Parser *p) {
 static Expr *parse_bitxor(Parser *p) {
     Expr *e = parse_bitand(p);
     while (sym_at(p, 0, SYM_CARET)) {
-        p->at++;
+        advance(p);
         e = make_binary(e, SYM_CARET, parse_bitand(p));
     }
 
@@ -444,7 +495,7 @@ static Expr *parse_bitxor(Parser *p) {
 static Expr *parse_bitor(Parser *p) {
     Expr *e = parse_bitxor(p);
     while (sym_at(p, 0, SYM_PIPE)) {
-        p->at++;
+        advance(p);
         e = make_binary(e, SYM_PIPE, parse_bitxor(p));
     }
 
@@ -454,7 +505,7 @@ static Expr *parse_bitor(Parser *p) {
 static Expr *parse_logand(Parser *p) {
     Expr *e = parse_bitor(p);
     while (sym_at(p, 0, SYM_AMPAMP)) {
-        p->at++;
+        advance(p);
         e = make_binary(e, SYM_AMPAMP, parse_bitor(p));
     }
 
@@ -464,7 +515,7 @@ static Expr *parse_logand(Parser *p) {
 static Expr *parse_expr(Parser *p) {
     Expr *e = parse_logand(p);
     while (sym_at(p, 0, SYM_PIPEPIPE)) {
-        p->at++;
+        advance(p);
         e = make_binary(e, SYM_PIPEPIPE, parse_logand(p));
     }
 
@@ -473,11 +524,25 @@ static Expr *parse_expr(Parser *p) {
 
 static Stmt *parse_statement(Parser *p);
 static Stmt *parse_block(Parser *p);
+
+static Stmt *parse_body(Parser *p) {
+    if (sym_at(p, 0, SYM_LBRACE)) return parse_block(p);
+    Token *t = cur(p);
+    Stmt *inner = parse_statement(p);
+    Stmt *wrap = new_stmt(S_BLOCK, t);
+    wrap->body = xmalloc(sizeof(*wrap->body));
+    wrap->body[0] = inner;
+    wrap->nbody = 1;
+    return wrap;
+}
+
 static Stmt *parse_const(Parser *p) {
     Token *t = cur(p);
-    p->at++;
+    advance(p);
     Stmt *s = new_stmt(S_CONST, t);
-    s->name = expect_ident(p)->text;
+    const char *raw = expect_ident(p)->text;
+    s->name = p->nested ? raw : qualify(p->ns, raw);
+    if (!p->nested) add_declared(p, s->name);
     if (eat_sym(p, SYM_COLON)) s->type = parse_type(p);
     expect_sym(p, SYM_ASSIGN);
     s->e1 = parse_expr(p);
@@ -489,7 +554,8 @@ static Stmt *parse_var_decl(Parser *p, bool semicolon) {
     Token *t = cur(p);
     Stmt *s = new_stmt(S_VAR, t);
     s->type = parse_type(p);
-    s->name = expect_ident(p)->text;
+    const char *raw = expect_ident(p)->text;
+    s->name = p->nested ? raw : qualify(p->ns, raw);
     if (eat_sym(p, SYM_ASSIGN)) s->e1 = parse_expr(p);
     if (semicolon) expect_sym(p, SYM_SEMI);
     return s;
@@ -514,7 +580,7 @@ static Stmt *parse_assignment(Parser *p, bool semicolon) {
     Token *op = cur(p);
     if (op->kind != TK_SYM || !is_assign_op(op->sym))
         perr_at(p, op, ERR_PARSE_EXPECTED_ASSIGN, ERR_MSG_PARSE_EXPECTED_ASSIGN);
-    p->at++;
+    advance(p);
     s->op = op->sym;
     s->e1 = parse_expr(p);
     if (semicolon) expect_sym(p, SYM_SEMI);
@@ -523,10 +589,12 @@ static Stmt *parse_assignment(Parser *p, bool semicolon) {
 
 static Stmt *parse_fn_decl(Parser *p) {
     Token *t = cur(p);
-    p->at++;
+    advance(p);
     Fn *fn = xmalloc(sizeof *fn);
     memset(fn, 0, sizeof *fn);
-    fn->name = expect_ident(p)->text;
+    fn->name = qualify(p->ns, expect_ident(p)->text);
+    fn->ns = p->ns;
+    if (!p->nested) add_declared(p, fn->name);
     expect_sym(p, SYM_LPAREN);
     size_t cap = 0;
     if (!sym_at(p, 0, SYM_RPAREN)) {
@@ -564,7 +632,7 @@ static Stmt *parse_fn_decl(Parser *p) {
 
 static Stmt *parse_write(Parser *p) {
     Token *t = cur(p);
-    p->at++;
+    advance(p);
     Stmt *s = new_stmt(S_WRITE, t);
     s->op = WR_BYTE;
     expect_sym(p, SYM_LPAREN);
@@ -576,7 +644,7 @@ static Stmt *parse_write(Parser *p) {
 
 static Stmt *parse_write_width(Parser *p, int mode) {
     Token *t = cur(p);
-    p->at += 2;
+    advance_by(p, 2);
     Stmt *s = new_stmt(S_WRITE, t);
     s->op = mode;
     s->e2 = parse_shift(p);
@@ -588,7 +656,7 @@ static Stmt *parse_write_width(Parser *p, int mode) {
 
 static Stmt *parse_align_width(Parser *p) {
     Token *t = cur(p);
-    p->at += 2;
+    advance_by(p, 2);
     Stmt *s = new_stmt(S_ALIGNTO, t);
     s->e1 = parse_shift(p);
     expect_sym(p, SYM_GT);
@@ -598,12 +666,341 @@ static Stmt *parse_align_width(Parser *p) {
 
 static Stmt *parse_simple_position(Parser *p, StmtKind k) {
     Token *t = cur(p);
-    p->at++;
+    advance(p);
     Stmt *s = new_stmt(k, t);
     expect_sym(p, SYM_LPAREN);
     s->e1 = parse_expr(p);
     expect_sym(p, SYM_RPAREN);
     expect_sym(p, SYM_SEMI);
+    return s;
+}
+
+static bool path_ends_bem(const char *path) {
+    size_t n = strlen(path);
+    if (n < 4) return false;
+    const char *ext = path + n - 4;
+    return ext[0] == '.' &&
+           (ext[1] == 'b' || ext[1] == 'B') &&
+           (ext[2] == 'e' || ext[2] == 'E') &&
+           (ext[3] == 'm' || ext[3] == 'M');
+}
+
+static void canon_path(char *out, size_t cap, const char *path) {
+    size_t len = strlen(path);
+    size_t on = 0;
+    size_t i = 0;
+    if (len > 0 && (path[0] == '/' || path[0] == '\\')) {
+        out[on++] = '/';
+        i = 1;
+    } else if (len >= 2 && path[1] == ':' &&
+               ((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z'))) {
+        out[on++] = path[0];
+        out[on++] = ':';
+        i = 2;
+        if (i < len && (path[i] == '/' || path[i] == '\\')) {
+            out[on++] = '/';
+            i++;
+        }
+    }
+    size_t floor = on;
+    while (i < len && on + 2 < cap) {
+        size_t start = i;
+        while (i < len && path[i] != '/' && path[i] != '\\') i++;
+        size_t clen = i - start;
+        if (i < len) i++;
+        if (clen == 0 || (clen == 1 && path[start] == '.')) continue;
+        if (clen == 2 && path[start] == '.' && path[start + 1] == '.' && on > floor) {
+            size_t q = on;
+            while (q > floor && out[q - 1] != '/') q--;
+            if (q > floor && out[q - 1] == '/') q--;
+            on = q;
+            continue;
+        }
+        if (on > 0 && out[on - 1] != '/' && out[on - 1] != ':') out[on++] = '/';
+        size_t k = 0;
+        while (k < clen && on + 1 < cap) out[on++] = path[start + k++];
+    }
+    if (on == 0) out[on++] = '.';
+    if (on >= cap) on = cap - 1;
+    out[on] = '\0';
+}
+
+static char import_stack[32][1024];
+static size_t import_depth;
+
+static bool import_seen(const char *canon) {
+    for (size_t i = 0; i < import_depth; i++)
+        if (!strcmp(import_stack[i], canon)) return true;
+    return false;
+}
+
+static void import_push(const char *canon) {
+    if (import_depth >= 32) return;
+    size_t n = strlen(canon);
+    if (n >= 1024) n = 1023;
+    memcpy(import_stack[import_depth], canon, n);
+    import_stack[import_depth][n] = '\0';
+    import_depth++;
+}
+
+static void import_pop(void) {
+    if (import_depth > 0) import_depth--;
+}
+
+static const char *export_member(const char *qualified, const char *prefix) {
+    size_t pl = strlen(prefix);
+    if (!strncmp(qualified, prefix, pl) && qualified[pl] == '.')
+        return qualified + pl + 1;
+    return qualified;
+}
+
+static Stmt *parse_export(Parser *p) {
+    advance(p);
+    if (tok_kw(p, 0) == KW_FN) {
+        Stmt *s = parse_fn_decl(p);
+        if (p->fns) p->fns->exported = true;
+        s->exported = true;
+        return s;
+    }
+
+    if (tok_kw(p, 0) == KW_CONST) {
+        Stmt *s = parse_const(p);
+        s->exported = true;
+        return s;
+    }
+
+    perr_at(p, cur(p), ERR_PARSE_EXPORT_TARGET, ERR_MSG_PARSE_EXPORT_TARGET);
+    return NULL;
+}
+
+static Stmt *parse_namespace(Parser *p) {
+    Token *t = cur(p);
+    advance(p);
+    const char *full = qualify(p->ns, expect_ident(p)->text);
+    expect_sym(p, SYM_LBRACE);
+    const char *outer = p->ns;
+    p->ns = full;
+    StmtList list;
+    memset(&list, 0, sizeof list);
+    while (!sym_at(p, 0, SYM_RBRACE)) {
+        if (cur(p)->kind == TK_EOF)
+            perr_at(p, cur(p), ERR_PARSE_MISSING_CLOSE, ERR_MSG_PARSE_MISSING_CLOSE);
+        stmt_push(&list, parse_statement(p));
+    }
+
+    p->ns = outer;
+    expect_sym(p, SYM_RBRACE);
+    Stmt *s = new_stmt(S_NAMESPACE, t);
+    s->name = full;
+    s->body = list.v;
+    s->nbody = list.n;
+    return s;
+}
+
+static Stmt *parse_import(Parser *p) {
+    Token *t = cur(p);
+    advance(p);
+    Stmt *s = new_stmt(S_IMPORT, t);
+
+    size_t cap = 4, n = 0;
+    const char **names = xmalloc(cap * sizeof(*names));
+    expect_sym(p, SYM_LBRACE);
+    if (!sym_at(p, 0, SYM_RBRACE)) {
+        for (;;) {
+            Token *id = expect_ident(p);
+            if (n == cap) {
+                cap *= 2;
+                names = xrealloc(names, cap * sizeof(*names));
+            }
+
+            names[n++] = id->text;
+            if (!eat_sym(p, SYM_COMMA)) break;
+        }
+    }
+
+    expect_sym(p, SYM_RBRACE);
+
+    const char *alias = NULL;
+    if (eat_kw(p, KW_AS)) alias = expect_ident(p)->text;
+
+    if (!eat_kw(p, KW_FROM))
+        perr_at(p, cur(p), ERR_PARSE_EXPECTED, ERR_MSG_PARSE_EXPECTED, "from");
+
+    Token *path_tok = cur(p);
+    if (path_tok->kind != TK_STRING)
+        perr_at(p, path_tok, ERR_PARSE_IMPORT_STRING, ERR_MSG_PARSE_IMPORT_STRING);
+    advance(p);
+    eat_sym(p, SYM_SEMI);
+
+    if (alias) {
+        if (is_declared(p, alias))
+            perr_at(p, t, ERR_PARSE_IMPORT_DUP, ERR_MSG_PARSE_IMPORT_DUP, alias);
+    } else {
+        for (size_t k = 0; k < n; k++)
+            if (is_declared(p, names[k]))
+                perr_at(p, t, ERR_PARSE_IMPORT_DUP, ERR_MSG_PARSE_IMPORT_DUP, names[k]);
+    }
+
+    bool bad_nul = memchr(path_tok->data, '\0', path_tok->ndata) != NULL;
+    char *raw = xstrndup((const char *)path_tok->data, path_tok->ndata);
+    char *resolved = read_resolve_path(raw, p->path);
+    free(raw);
+    if (bad_nul || !path_ends_bem(resolved)) {
+        parse_error(p->path, path_tok->line, path_tok->col, ERR_PARSE_IMPORT_PATH,
+                    ERR_MSG_PARSE_IMPORT_PATH, resolved);
+        free(resolved);
+        free(names);
+        longjmp(p->jb, 1);
+    }
+
+    char canon[1024];
+    if (import_depth == 0) {
+        canon_path(import_stack[0], sizeof import_stack[0], p->path);
+        import_depth = 1;
+    }
+
+    canon_path(canon, sizeof canon, resolved);
+    if (import_seen(canon)) {
+        parse_error(p->path, t->line, t->col, ERR_CODEGEN_IMPORT_CIRCULAR,
+                    ERR_MSG_CODEGEN_IMPORT_CIRCULAR, canon);
+        free(resolved);
+        free(names);
+        longjmp(p->jb, 1);
+    }
+
+    size_t nsrc = 0;
+    unsigned char *src = read_path_bytes(resolved, &nsrc);
+    if (!src) {
+        parse_error(p->path, t->line, t->col, ERR_CODEGEN_MODULE_LOAD,
+                    ERR_MSG_CODEGEN_MODULE_LOAD, resolved);
+        free(resolved);
+        free(names);
+        longjmp(p->jb, 1);
+    }
+
+    Lexer lx;
+    memset(&lx, 0, sizeof lx);
+    lx.src = (const char *)src;
+    lx.len = nsrc;
+    lx.line = 1;
+    lx.col = 1;
+    lx.path = resolved;
+    if (!lex_all(&lx)) {
+        free(src);
+        free(lx.toks);
+        free(resolved);
+        free(names);
+        longjmp(p->jb, 1);
+    }
+
+    static unsigned module_seq;
+    char prefix_buf[32];
+    snprintf(prefix_buf, sizeof prefix_buf, "@%u", ++module_seq);
+    const char *prefix = ast_strdup(prefix_buf);
+
+    Parser mp;
+    memset(&mp, 0, sizeof mp);
+    mp.t = lx.toks;
+    mp.n = lx.n;
+    mp.path = resolved;
+    mp.ns = prefix;
+    StmtList mprog;
+    memset(&mprog, 0, sizeof mprog);
+
+    import_push(canon);
+    if (setjmp(mp.jb)) {
+        import_pop();
+        free(src);
+        free(lx.toks);
+        free(resolved);
+        free(names);
+        longjmp(p->jb, 1);
+    }
+
+    parse_program(&mp, &mprog);
+    import_pop();
+    free(src);
+    free(lx.toks);
+
+    ImportBinding *bindings = NULL;
+    if (n > 0) bindings = ast_alloc(n * sizeof(*bindings));
+    size_t nb = 0;
+    for (size_t k = 0; k < n; k++) {
+        const char *name = names[k];
+        Fn *efn = NULL;
+        Stmt *econst = NULL;
+        for (Fn *fn = mp.fns; fn; fn = fn->next) {
+            if (fn->exported && !strcmp(export_member(fn->name, prefix), name)) {
+                efn = fn;
+                break;
+            }
+        }
+
+        if (!efn) {
+            for (size_t j = 0; j < mprog.n; j++) {
+                Stmt *st = mprog.v[j];
+                if (st->kind == S_CONST && st->exported && st->name &&
+                    !strcmp(export_member(st->name, prefix), name)) {
+                    econst = st;
+                    break;
+                }
+            }
+        }
+
+        if (!efn && !econst) {
+            parse_error(p->path, path_tok->line, path_tok->col, ERR_PARSE_MODULE_EXPORT,
+                        ERR_MSG_PARSE_MODULE_EXPORT, resolved, name);
+            free(resolved);
+            free(names);
+            longjmp(p->jb, 1);
+        }
+
+        ImportBinding *b = &bindings[nb++];
+        b->is_fn = efn != NULL;
+        const char *local = qualify(p->ns, alias ? join_name(alias, name) : name);
+        if (efn) {
+            Fn *af = xmalloc(sizeof *af);
+            *af = *efn;
+            af->name = local;
+            af->next = p->fns;
+            p->fns = af;
+            b->module_name = efn->name;
+            b->local_name = local;
+        } else {
+            b->module_name = econst->name;
+            b->local_name = local;
+            b->type = econst->type;
+        }
+    }
+
+    if (mp.fns) {
+        Fn *tail = mp.fns;
+        while (tail->next) tail = tail->next;
+        tail->next = p->fns;
+        p->fns = mp.fns;
+    }
+
+    s->name = ast_strdup(resolved);
+    s->module_prefix = prefix;
+    s->alias = alias;
+    s->imports = bindings;
+    s->nimports = nb;
+    if (mprog.n > 0) {
+        Stmt **copy = ast_alloc(mprog.n * sizeof(*copy));
+        memcpy(copy, mprog.v, mprog.n * sizeof(*copy));
+        free(mprog.v);
+        s->module_prog = copy;
+        s->nmodule = mprog.n;
+    }
+
+    if (alias) {
+        add_declared(p, alias);
+    } else {
+        for (size_t k = 0; k < n; k++) add_declared(p, names[k]);
+    }
+
+    free(resolved);
+    free(names);
     return s;
 }
 
@@ -614,54 +1011,47 @@ static Stmt *parse_statement(Parser *p) {
         Keyword kw = keyword_lookup(t->text);
         if (kw == KW_CONST) return parse_const(p);
         if (kw == KW_FN) return parse_fn_decl(p);
+        if (kw == KW_EXPORT) return parse_export(p);
+        if (kw == KW_IMPORT) return parse_import(p);
+        if (kw == KW_AS) return parse_namespace(p);
         if (kw == KW_IF) {
-            p->at++;
+            advance(p);
             Stmt *s = new_stmt(S_IF, t);
             expect_sym(p, SYM_LPAREN);
             s->e1 = parse_expr(p);
             expect_sym(p, SYM_RPAREN);
-            Stmt *blk = parse_block(p);
+            Stmt *blk = parse_body(p);
             s->body = blk->body;
             s->nbody = blk->nbody;
-            if (eat_kw(p, KW_ELSE)) {
-                if (tok_kw(p, 0) == KW_IF) {
-                    s->els = parse_statement(p);
-                } else {
-                    Stmt *eb = parse_block(p);
-                    Stmt *wrap = new_stmt(S_BLOCK, t);
-                    wrap->body = eb->body;
-                    wrap->nbody = eb->nbody;
-                    s->els = wrap;
-                }
-            }
+            if (eat_kw(p, KW_ELSE)) s->els = parse_body(p);
 
             return s;
         }
 
         if (kw == KW_REPEAT) {
-            p->at++;
+            advance(p);
             Stmt *s = new_stmt(S_REPEAT, t);
             s->e1 = parse_expr(p);
-            Stmt *blk = parse_block(p);
+            Stmt *blk = parse_body(p);
             s->body = blk->body;
             s->nbody = blk->nbody;
             return s;
         }
 
         if (kw == KW_WHILE) {
-            p->at++;
+            advance(p);
             Stmt *s = new_stmt(S_WHILE, t);
             expect_sym(p, SYM_LPAREN);
             s->e1 = parse_expr(p);
             expect_sym(p, SYM_RPAREN);
-            Stmt *blk = parse_block(p);
+            Stmt *blk = parse_body(p);
             s->body = blk->body;
             s->nbody = blk->nbody;
             return s;
         }
 
         if (kw == KW_FOR) {
-            p->at++;
+            advance(p);
             Stmt *s = new_stmt(S_FOR, t);
             expect_sym(p, SYM_LPAREN);
             if (!sym_at(p, 0, SYM_SEMI)) {
@@ -674,14 +1064,14 @@ static Stmt *parse_statement(Parser *p) {
             expect_sym(p, SYM_SEMI);
             if (!sym_at(p, 0, SYM_RPAREN)) s->step_stmt = parse_assignment(p, false);
             expect_sym(p, SYM_RPAREN);
-            Stmt *blk = parse_block(p);
+            Stmt *blk = parse_body(p);
             s->body = blk->body;
             s->nbody = blk->nbody;
             return s;
         }
 
         if (kw == KW_REGION) {
-            p->at++;
+            advance(p);
             Stmt *s = new_stmt(S_REGION, t);
             s->name = expect_ident(p)->text;
             Stmt *blk = parse_block(p);
@@ -691,7 +1081,7 @@ static Stmt *parse_statement(Parser *p) {
         }
 
         if (kw == KW_ENDIAN) {
-            p->at++;
+            advance(p);
             Stmt *s = new_stmt(S_ENDIAN, t);
             if (eat_kw(p, KW_LITTLE)) s->op = 1;
             else if (eat_kw(p, KW_BIG)) s->op = 0;
@@ -709,10 +1099,10 @@ static Stmt *parse_statement(Parser *p) {
                 p->saw_output = true;
             }
 
-            p->at++;
+            advance(p);
             Stmt *s = new_stmt(S_OUTPUT, t);
             Token *path = cur(p);
-            p->at++;
+            advance(p);
             if (memchr(path->data, '\0', path->ndata))
                 perr_at(p, path, ERR_PARSE_NUL_PATH, ERR_MSG_PARSE_NUL_PATH);
             s->name = xstrndup((const char *)path->data, path->ndata);
@@ -721,11 +1111,11 @@ static Stmt *parse_statement(Parser *p) {
         }
 
         if (kw == KW_INCLUDE && tok_at(p, 1)->kind == TK_STRING) {
-            p->at++;
+            advance(p);
             Stmt *s = new_stmt(S_INCLUDE, t);
             s->op = p->nested ? 0 : 1;
             Token *path = cur(p);
-            p->at++;
+            advance(p);
             if (path->ndata == 0 || memchr(path->data, '\0', path->ndata))
                 perr_at(p, path, ERR_PARSE_INCLUDE_PATH, ERR_MSG_PARSE_INCLUDE_PATH);
             char *name = xstrndup((const char *)path->data, path->ndata);
@@ -739,7 +1129,7 @@ static Stmt *parse_statement(Parser *p) {
         if (kw == KW_WRITE && sym_at(p, 1, SYM_LT))         return parse_write_width(p, WR_WIDTH);
         if (kw == KW_WRITEBITS && sym_at(p, 1, SYM_LT))     return parse_write_width(p, WR_BITS);
         if (kw == KW_FILL && sym_at(p, 1, SYM_LPAREN)) {
-            p->at++;
+            advance(p);
             Stmt *s = new_stmt(S_FILL, t);
             expect_sym(p, SYM_LPAREN);
             s->e1 = parse_expr(p);
@@ -761,7 +1151,7 @@ static Stmt *parse_statement(Parser *p) {
         if (kw == KW_ALIGNTO && sym_at(p, 1, SYM_LT))
             return parse_align_width(p);
         if (kw == KW_RETURN) {
-            p->at++;
+            advance(p);
             Stmt *s = new_stmt(S_RETURN, t);
             if (!sym_at(p, 0, SYM_SEMI)) s->e1 = parse_expr(p);
             expect_sym(p, SYM_SEMI);

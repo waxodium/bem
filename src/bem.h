@@ -58,7 +58,7 @@ static inline char *xstrndup(const char *s, size_t n) {
 enum {
     SYM_NONE = 0,
     SYM_LPAREN, SYM_RPAREN, SYM_LBRACE, SYM_RBRACE,
-    SYM_LBRACKET, SYM_RBRACKET, SYM_COMMA, SYM_SEMI, SYM_COLON,
+    SYM_LBRACKET, SYM_RBRACKET, SYM_COMMA, SYM_SEMI, SYM_COLON, SYM_DOT,
     SYM_PLUS, SYM_MINUS, SYM_STAR, SYM_SLASH, SYM_PERCENT,
     SYM_AMP, SYM_PIPE, SYM_CARET, SYM_TILDE, SYM_SHL, SYM_SHR,
     SYM_BANG, SYM_AMPAMP, SYM_PIPEPIPE,
@@ -109,7 +109,8 @@ typedef enum {
     KW_CONST, KW_FN, KW_IF, KW_ELSE, KW_REPEAT, KW_WHILE, KW_FOR,
     KW_REGION, KW_ENDIAN, KW_LITTLE, KW_BIG, KW_OUTPUT,
     KW_WRITE, KW_WRITEBITS, KW_FILL, KW_PAD, KW_SEEK, KW_SKIP,
-    KW_ALIGN, KW_ALIGNTO, KW_RETURN
+    KW_ALIGN, KW_ALIGNTO, KW_RETURN,
+    KW_IMPORT, KW_EXPORT, KW_AS, KW_FROM
 } Keyword;
 
 typedef struct {
@@ -170,8 +171,16 @@ typedef struct {
 typedef enum {
     S_BLOCK, S_CONST, S_VAR, S_FN, S_ASSIGN, S_IF, S_REPEAT,
     S_FOR, S_WHILE, S_WRITE, S_FILL, S_PAD, S_SEEK, S_SKIP, S_ALIGN,
-    S_ALIGNTO, S_OUTPUT, S_INCLUDE, S_ENDIAN, S_REGION, S_EXPR, S_RETURN
+    S_ALIGNTO, S_OUTPUT, S_INCLUDE, S_ENDIAN, S_REGION, S_EXPR, S_RETURN,
+    S_IMPORT, S_NAMESPACE
 } StmtKind;
+
+typedef struct {
+    const char *module_name;
+    const char *local_name;
+    Type type;
+    bool is_fn;
+} ImportBinding;
 
 enum { WR_BYTE, WR_BITS, WR_WIDTH };
 typedef struct Stmt Stmt;
@@ -181,6 +190,7 @@ struct Stmt {
     const char *name;
     Type type;
     int op;
+    bool exported;
     Expr *e1, *e2, *e3;
     Stmt **body;
     size_t nbody;
@@ -189,15 +199,28 @@ struct Stmt {
     Stmt *step_stmt;
     Param *params;
     size_t nparams;
+    const char *module_prefix;
+    const char *alias;
+    ImportBinding *imports;
+    size_t nimports;
+    Stmt **module_prog;
+    size_t nmodule;
 };
 
 typedef struct Fn {
     const char *name;
+    const char *ns;
+    bool exported;
     Param *params;
     size_t nparams;
     Stmt *body;
     struct Fn *next;
 } Fn;
+
+typedef struct Decl {
+    const char *name;
+    struct Decl *next;
+} Decl;
 
 typedef struct {
     Stmt **v;
@@ -223,6 +246,8 @@ typedef struct {
     size_t at;
     const char *path;
     Fn *fns;
+    Decl *decls;
+    const char *ns;
     bool root;
     bool nested;
     bool started;
@@ -303,6 +328,7 @@ typedef struct Interp {
     size_t in_bit;
     bool has_input;
     const char *source_path;
+    const char *ns;
     char *output_path;
     char **inc_paths;
     size_t ninc, capinc;

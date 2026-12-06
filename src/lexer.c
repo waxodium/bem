@@ -11,7 +11,7 @@ const SymEntry SYMS[] = {
     SYM("|=", SYM_PIPE_EQ), SYM("^=", SYM_CARET_EQ),
     SYM("(", SYM_LPAREN), SYM(")", SYM_RPAREN), SYM("{", SYM_LBRACE), SYM("}", SYM_RBRACE),
     SYM("[", SYM_LBRACKET), SYM("]", SYM_RBRACKET), SYM(",", SYM_COMMA),
-    SYM(";", SYM_SEMI), SYM(":", SYM_COLON),
+    SYM(";", SYM_SEMI), SYM(":", SYM_COLON), SYM(".", SYM_DOT),
     SYM("+", SYM_PLUS), SYM("-", SYM_MINUS), SYM("*", SYM_STAR), SYM("/", SYM_SLASH),
     SYM("%", SYM_PERCENT), SYM("&", SYM_AMP), SYM("|", SYM_PIPE), SYM("^", SYM_CARET),
     SYM("~", SYM_TILDE), SYM("<", SYM_LT), SYM(">", SYM_GT), SYM("!", SYM_BANG),

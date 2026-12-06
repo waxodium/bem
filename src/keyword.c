@@ -33,7 +33,11 @@ const KwEntry KWS[] = {
     { "skip",      KW_SKIP },
     { "align",     KW_ALIGN },
     { "alignto",   KW_ALIGNTO },
-    { "return",    KW_RETURN }
+    { "return",    KW_RETURN },
+    { "import",    KW_IMPORT },
+    { "export",    KW_EXPORT },
+    { "as",        KW_AS },
+    { "from",      KW_FROM }
 };
 
 const size_t NKWS = sizeof(KWS) / sizeof(KWS[0]);

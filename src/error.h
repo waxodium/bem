@@ -8,9 +8,6 @@
 struct Interp;
 typedef struct Interp Interp;
 
-/* One error mechanism for the whole compiler: every diagnostic prints, then
- * longjmps to the nearest active ErrorCtx.  Nested parse/execute sites push a
- * context only so they can free their own buffers before re-raising. */
 typedef struct ErrorCtx {
     jmp_buf jb;
     struct ErrorCtx *prev;

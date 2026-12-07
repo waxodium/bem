@@ -164,10 +164,6 @@ static int64_t int_signed_min(int bits) {
     return -(int64_t)(1ULL << (unsigned)(bits - 1));
 }
 
-/* C-like usual arithmetic conversions using the declared widths: the wider
- * type wins, and equal widths with mixed signedness go unsigned.  Narrow
- * arithmetic wraps at the promoted width, like the fixed-width integer the
- * user declared. */
 static void int_op_type(Value a, Value b, bool *uns, int *bits) {
     bool au = int_unsigned(a), bu = int_unsigned(b);
     int ab = int_bits(a), bb = int_bits(b);

@@ -17,9 +17,8 @@ build-x86_64:
         -Wl,--build-id=none \
         -Wl,-z,norelro \
         -static \
-        src/error.c src/main.c src/lexer.c src/keyword.c src/parser.c src/func.c src/out.c src/read.c -o build/x86_64-bem
+        src/*.c -o build/x86_64-bem
     upx --ultra-brute --lzma build/x86_64-bem
-
 
 build-aarch64:
     mkdir -p build/
@@ -38,7 +37,7 @@ build-aarch64:
         -Wl,--build-id=none \
         -Wl,-z,norelro \
         -static \
-        src/error.c src/main.c src/lexer.c src/keyword.c src/parser.c src/func.c src/out.c src/read.c -o build/aarch64-bem
+        src/*.c -o build/aarch64-bem
     upx --ultra-brute --lzma build/aarch64-bem
 
 clean:

@@ -263,6 +263,7 @@ typedef struct Fn {
 
 typedef struct Decl {
     const char *name;
+    bool imported;
     struct Decl *next;
 } Decl;
 

@@ -186,6 +186,17 @@ static bool is_declared(Parser *p, const char *name) {
     return false;
 }
 
+static Decl *find_declared(Parser *p, const char *name) {
+    for (Decl *d = p->decls; d; d = d->next)
+        if (!strcmp(d->name, name)) return d;
+    return NULL;
+}
+
+static void mark_declared_imported(Parser *p, const char *name) {
+    Decl *d = find_declared(p, name);
+    if (d) d->imported = true;
+}
+
 static void add_declared(Parser *p, const char *name) {
     if (is_declared(p, name)) return;
     Decl *d = ast_alloc(sizeof *d);
@@ -541,7 +552,12 @@ static Stmt *parse_const(Parser *p) {
     Stmt *s = new_stmt(S_CONST, t);
     const char *raw = expect_ident(p)->text;
     s->name = p->nested ? raw : qualify(p->ns, raw);
-    if (!p->nested) add_declared(p, s->name);
+    if (!p->nested) {
+        Decl *existing = find_declared(p, s->name);
+        if (existing && existing->imported)
+            perr_at(p, t, ERR_PARSE_IMPORT_DUP, "identifier '%s' has already been declared", s->name);
+        add_declared(p, s->name);
+    }
     if (eat_sym(p, SYM_COLON)) s->type = parse_type(p);
     expect_sym(p, SYM_ASSIGN);
     s->e1 = parse_expr(p);
@@ -573,9 +589,15 @@ static bool is_assign_op(int sym) {
 }
 
 static Stmt *parse_assignment(Parser *p, bool semicolon) {
-    Token *t = expect_ident(p);
+    Token *t = cur(p);
+    const char *qname = expect_ident(p)->text;
+    while (sym_at(p, 0, SYM_DOT) && tok_at(p, 1)->kind == TK_IDENT) {
+        advance(p);
+        qname = join_name(qname, expect_ident(p)->text);
+    }
+
     Stmt *s = new_stmt(S_ASSIGN, t);
-    s->name = t->text;
+    s->name = qname;
     Token *op = cur(p);
     if (op->kind != TK_SYM || !is_assign_op(op->sym))
         perr_at(p, op, ERR_PARSE_EXPECTED_ASSIGN, ERR_MSG_PARSE_EXPECTED_ASSIGN);
@@ -593,7 +615,12 @@ static Stmt *parse_fn_decl(Parser *p) {
     memset(fn, 0, sizeof *fn);
     fn->name = qualify(p->ns, expect_ident(p)->text);
     fn->ns = p->ns;
-    if (!p->nested) add_declared(p, fn->name);
+    if (!p->nested) {
+        Decl *existing = find_declared(p, fn->name);
+        if (existing && existing->imported)
+            perr_at(p, t, ERR_PARSE_IMPORT_DUP, "identifier '%s' has already been declared", fn->name);
+        add_declared(p, fn->name);
+    }
     expect_sym(p, SYM_LPAREN);
     size_t cap = 0;
     if (!sym_at(p, 0, SYM_RPAREN)) {
@@ -771,6 +798,11 @@ static Stmt *parse_namespace(Parser *p) {
     Token *t = cur(p);
     advance(p);
     const char *full = qualify(p->ns, expect_ident(p)->text);
+    if (!p->nested) {
+        if (is_declared(p, full))
+            perr_at(p, t, ERR_PARSE_IMPORT_DUP, "identifier '%s' has already been declared", full);
+        add_declared(p, full);
+    }
     expect_sym(p, SYM_LBRACE);
     const char *outer = p->ns;
     p->ns = full;
@@ -791,6 +823,29 @@ static Stmt *parse_namespace(Parser *p) {
     return s;
 }
 
+static Stmt *find_exported_const_stmt(Stmt **body, size_t nbody, const char *prefix,
+                                      const char *name) {
+    for (size_t i = 0; i < nbody; i++) {
+        Stmt *st = body[i];
+        if (!st) continue;
+        if (st->kind == S_CONST && st->exported && st->name &&
+            !strcmp(export_member(st->name, prefix), name))
+            return st;
+        if (st->kind == S_NAMESPACE && st->body)
+            {
+                Stmt *found = find_exported_const_stmt(st->body, st->nbody, prefix, name);
+                if (found) return found;
+            }
+        if (st->kind == S_BLOCK && st->body)
+            {
+                Stmt *found = find_exported_const_stmt(st->body, st->nbody, prefix, name);
+                if (found) return found;
+            }
+    }
+
+    return NULL;
+}
+
 static Stmt *parse_import(Parser *p) {
     Token *t = cur(p);
     advance(p);
@@ -801,13 +856,20 @@ static Stmt *parse_import(Parser *p) {
     expect_sym(p, SYM_LBRACE);
     if (!sym_at(p, 0, SYM_RBRACE)) {
         for (;;) {
-            Token *id = expect_ident(p);
+            Token *first = expect_ident(p);
+            const char *item = first->text;
+            while (sym_at(p, 0, SYM_DOT) && tok_at(p, 1)->kind == TK_IDENT) {
+                advance(p);
+                Token *nid = expect_ident(p);
+                item = join_name(item, nid->text);
+            }
+
             if (n == cap) {
                 cap = xgrow_cap(cap, 4);
                 names = xrealloc_array(names, cap, sizeof(*names));
             }
 
-            names[n++] = id->text;
+            names[n++] = item;
             if (!eat_sym(p, SYM_COMMA)) break;
         }
     }
@@ -826,13 +888,67 @@ static Stmt *parse_import(Parser *p) {
     advance(p);
     eat_sym(p, SYM_SEMI);
 
+    for (size_t a = 0; a < n; a++)
+        for (size_t b = a + 1; b < n; b++)
+            if (!strcmp(names[a], names[b]))
+                perr_at(p, t, ERR_PARSE_IMPORT_DUP, "duplicate import item '%s'", names[a]);
+
+    bool any_qualified = false;
+    bool any_bare = false;
+    for (size_t k = 0; k < n; k++) {
+        if (strchr(names[k], '.')) any_qualified = true;
+        else any_bare = true;
+    }
+    if (any_qualified && any_bare)
+        perr_at(p, t, ERR_PARSE_IMPORT_DUP, "cannot mix qualified and unqualified import items");
+    if (any_qualified && !alias)
+        perr_at(p, t, ERR_PARSE_IMPORT_DUP, "qualified imports require an alias");
+
+    if (any_qualified) {
+        const char *root = NULL;
+        size_t rootlen = 0;
+        for (size_t k = 0; k < n; k++) {
+            if (!strchr(names[k], '.')) continue;
+            const char *dot = strchr(names[k], '.');
+            if (!root) {
+                root = names[k];
+                rootlen = (size_t)(dot - names[k]);
+            } else if ((size_t)(dot - names[k]) != rootlen ||
+                       strncmp(root, names[k], rootlen)) {
+                perr_at(p, t, ERR_PARSE_IMPORT_DUP,
+                        "all qualified import items must share the same namespace");
+            }
+        }
+    }
+
     if (alias) {
         if (is_declared(p, alias))
-            perr_at(p, t, ERR_PARSE_IMPORT_DUP, ERR_MSG_PARSE_IMPORT_DUP, alias);
+            perr_at(p, t, ERR_PARSE_IMPORT_DUP, "identifier '%s' has already been declared", alias);
     } else {
         for (size_t k = 0; k < n; k++)
             if (is_declared(p, names[k]))
-                perr_at(p, t, ERR_PARSE_IMPORT_DUP, ERR_MSG_PARSE_IMPORT_DUP, names[k]);
+                perr_at(p, t, ERR_PARSE_IMPORT_DUP, "identifier '%s' has already been declared", names[k]);
+    }
+
+    const char **locals = n ? xmalloc_array(n, sizeof(*locals)) : NULL;
+    for (size_t k = 0; k < n; k++) {
+        const char *src = names[k];
+        const char *dot = strchr(src, '.');
+        const char *raw_local;
+        if (dot && alias) {
+            raw_local = join_name(alias, dot + 1);
+        } else if (alias) {
+            raw_local = join_name(alias, src);
+        } else {
+            raw_local = ast_strdup(src);
+        }
+
+        locals[k] = raw_local;
+        for (size_t j = 0; j < k; j++)
+            if (!strcmp(locals[j], raw_local))
+                perr_at(p, t, ERR_PARSE_IMPORT_DUP, "duplicate import item '%s'", src);
+        if (is_declared(p, raw_local))
+            perr_at(p, t, ERR_PARSE_IMPORT_DUP, "identifier '%s' has already been declared", raw_local);
     }
 
     bool bad_nul = memchr(path_tok->data, '\0', path_tok->ndata) != NULL;
@@ -913,14 +1029,7 @@ static Stmt *parse_import(Parser *p) {
         }
 
         if (!efn) {
-            for (size_t j = 0; j < mprog.n; j++) {
-                Stmt *st = mprog.v[j];
-                if (st->kind == S_CONST && st->exported && st->name &&
-                    !strcmp(export_member(st->name, prefix), name)) {
-                    econst = st;
-                    break;
-                }
-            }
+            econst = find_exported_const_stmt(mprog.v, mprog.n, prefix, name);
         }
 
         if (!efn && !econst)
@@ -929,7 +1038,9 @@ static Stmt *parse_import(Parser *p) {
 
         ImportBinding *b = &bindings[nb++];
         b->is_fn = efn != NULL;
-        const char *local = qualify(p->ns, alias ? join_name(alias, name) : name);
+        const char *raw_local = (locals && locals[k]) ? locals[k]
+            : (alias ? join_name(alias, name) : ast_strdup(name));
+        const char *local = qualify(p->ns, raw_local);
         if (efn) {
             Fn *af = xmalloc(sizeof *af);
             *af = *efn;
@@ -967,6 +1078,11 @@ static Stmt *parse_import(Parser *p) {
 
     if (alias) {
         add_declared(p, alias);
+        for (size_t k = 0; k < n; k++)
+            if (locals && locals[k]) {
+                add_declared(p, locals[k]);
+                mark_declared_imported(p, locals[k]);
+            }
     } else {
         for (size_t k = 0; k < n; k++) add_declared(p, names[k]);
     }
@@ -1131,9 +1247,11 @@ static Stmt *parse_statement(Parser *p) {
         }
 
         if (is_type_start(p)) return parse_var_decl(p, true);
+        size_t off = 1;
+        while (sym_at(p, off, SYM_DOT) && tok_at(p, off + 1)->kind == TK_IDENT) off += 2;
         int next_sym = SYM_NONE;
-        if (tok_at(p, 1)->kind == TK_SYM) {
-            next_sym = tok_at(p, 1)->sym;
+        if (tok_at(p, off)->kind == TK_SYM) {
+            next_sym = tok_at(p, off)->sym;
         }
 
         if (is_assign_op(next_sym)) {

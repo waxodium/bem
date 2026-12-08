@@ -43,43 +43,10 @@ static void exec_module_program(Interp *interp, const StmtList *prog) {
 }
 
 static char *path_canon(const char *path) {
-    size_t len = strlen(path);
-    char *out = xmalloc(xchecked_add(len, 2));
-    size_t on = 0;
-    size_t i = 0;
-    if (path[0] == '/' || path[0] == '\\') {
-        out[on++] = '/';
-        i = 1;
-    } else if (len >= 2 && path[1] == ':' &&
-               ((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z'))) {
-        out[on++] = path[0];
-        out[on++] = ':';
-        i = 2;
-        if (path[i] == '/' || path[i] == '\\') {
-            out[on++] = '/';
-            i++;
-        }
-    }
-    size_t floor = on;
-    while (i < len) {
-        size_t start = i;
-        while (i < len && path[i] != '/' && path[i] != '\\') i++;
-        size_t clen = i - start;
-        if (i < len) i++;
-        if (clen == 0 || (clen == 1 && path[start] == '.')) continue;
-        if (clen == 2 && path[start] == '.' && path[start + 1] == '.' && on > floor) {
-            size_t p = on;
-            while (p > floor && out[p - 1] != '/') p--;
-            if (p > floor && out[p - 1] == '/') p--;
-            on = p;
-            continue;
-        }
-        if (on > 0 && out[on - 1] != '/' && out[on - 1] != ':') out[on++] = '/';
-        memcpy(out + on, path + start, clen);
-        on += clen;
-    }
-    if (on == 0) out[on++] = '.';
-    out[on] = '\0';
+    size_t cap = strlen(path) + 2;
+    if (cap < 2) cap = 2;
+    char *out = xmalloc(cap);
+    canon_path(out, cap, path);
     return out;
 }
 

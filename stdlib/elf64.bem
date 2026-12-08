@@ -1,0 +1,123 @@
+/*
+    BEM standard library: ELF64
+
+    Helpers for emitting a 64-bit little-endian ELF executable image by hand.
+    This mirrors helloworld/elf64.bem, but exposes the pieces as reusable
+    std.* helpers.  Values are written in the current output endianness.
+
+    Usage:
+        include "stdlib/elf64.bem";
+        std.elf64_ehdr(entry, phoff, phnum);
+*/
+as std {
+    export const ELF64_BASE      = 0x400000;
+    export const ELF64_EHDR_SIZE = 64;
+    export const ELF64_PHDR_SIZE = 56;
+    export const ELF64_SHDR_SIZE = 64;
+    export const ELF64_CODE_OFF  = 0x78;
+    export const ELF64_PAGE      = 0x1000;
+
+    export const ELF64_ET_EXEC   = 2;
+    export const ELF64_EM_X86_64 = 0x3E;
+    export const ELF64_EV_CURRENT = 1;
+
+    export const ELF64_PT_NULL   = 0;
+    export const ELF64_PT_LOAD   = 1;
+    export const ELF64_PF_X      = 1;
+    export const ELF64_PF_W      = 2;
+    export const ELF64_PF_R      = 4;
+
+    export const ELF64_SHT_NULL     = 0;
+    export const ELF64_SHT_PROGBITS = 1;
+    export const ELF64_SHT_SYMTAB   = 2;
+    export const ELF64_SHT_STRTAB   = 3;
+    export const ELF64_SHT_NOBITS   = 8;
+    export const ELF64_SHF_WRITE    = 1;
+    export const ELF64_SHF_ALLOC    = 2;
+    export const ELF64_SHF_EXECINSTR = 4;
+
+    export fn u8(int v)  { write<1> v; }
+    export fn u16(int v) { write<2> v; }
+    export fn u32(int v) { write<4> v; }
+    export fn u64(int v) { write<8> v; }
+
+    export fn elf64_ident() {
+        write(0x7F);
+        write(b"ELF");
+        u8(2);      /* ELFCLASS64 */
+        u8(1);      /* ELFDATA2LSB */
+        u8(1);      /* EV_CURRENT */
+        u8(0);      /* ELFOSABI_SYSV */
+        u8(0);      /* ABIVERSION */
+        fill(7, 0); /* EI_PAD */
+    }
+
+    export fn elf64_ehdr(int entry, int phoff, int phnum) {
+        elf64_ident();
+        u16(ELF64_ET_EXEC);
+        u16(ELF64_EM_X86_64);
+        u32(ELF64_EV_CURRENT);
+        u64(entry);
+        u64(phoff);
+        u64(0);                 /* e_shoff */
+        u32(0);                 /* e_flags */
+        u16(ELF64_EHDR_SIZE);
+        u16(ELF64_PHDR_SIZE);
+        u16(phnum);
+        u16(ELF64_SHDR_SIZE);   /* e_shentsize */
+        u16(0);                 /* e_shnum */
+        u16(0);                 /* e_shstrndx */
+    }
+
+    export fn elf64_ehdr_full(int entry, int phoff, int phnum, int shoff, int shnum, int shstrndx) {
+        elf64_ident();
+        u16(ELF64_ET_EXEC);
+        u16(ELF64_EM_X86_64);
+        u32(ELF64_EV_CURRENT);
+        u64(entry);
+        u64(phoff);
+        u64(shoff);
+        u32(0);
+        u16(ELF64_EHDR_SIZE);
+        u16(ELF64_PHDR_SIZE);
+        u16(phnum);
+        u16(ELF64_SHDR_SIZE);
+        u16(shnum);
+        u16(shstrndx);
+    }
+
+    export fn elf64_phdr_load(int offset, int vaddr, int filesz, int memsz, int flags) {
+        u32(ELF64_PT_LOAD);
+        u32(flags);
+        u64(offset);
+        u64(vaddr);
+        u64(vaddr);
+        u64(filesz);
+        u64(memsz);
+        u64(ELF64_PAGE);
+    }
+
+    export fn elf64_phdr_null() {
+        u32(ELF64_PT_NULL);
+        u32(0);
+        u64(0);
+        u64(0);
+        u64(0);
+        u64(0);
+        u64(0);
+        u64(0);
+    }
+
+    export fn elf64_shdr(int name, int type, int flags, int addr, int offset, int size, int link, int info, int align, int entsize) {
+        u32(name);
+        u32(type);
+        u64(flags);
+        u64(addr);
+        u64(offset);
+        u64(size);
+        u32(link);
+        u32(info);
+        u64(align);
+        u64(entsize);
+    }
+}

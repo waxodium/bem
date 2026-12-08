@@ -351,3 +351,51 @@ void dep_graph_free(void) {
         dep_head = next;
     }
 }
+
+void canon_path(char *out, size_t cap, const char *path) {
+    if (!out || cap == 0) return;
+
+    size_t len = strlen(path);
+    size_t on = 0;
+    size_t i = 0;
+
+    if (len > 0 && (path[0] == '/' || path[0] == '\\')) {
+        out[on++] = '/';
+        i = 1;
+    } else if (len >= 2 && path[1] == ':' &&
+               ((path[0] >= 'A' && path[0] <= 'Z') ||
+                (path[0] >= 'a' && path[0] <= 'z'))) {
+        out[on++] = path[0];
+        out[on++] = ':';
+        i = 2;
+        if (i < len && (path[i] == '/' || path[i] == '\\')) {
+            out[on++] = '/';
+            i++;
+        }
+    }
+
+    size_t floor = on;
+    while (i < len && on + 2 < cap) {
+        size_t start = i;
+        while (i < len && path[i] != '/' && path[i] != '\\') i++;
+        size_t clen = i - start;
+        if (i < len) i++;
+
+        if (clen == 0 || (clen == 1 && path[start] == '.')) continue;
+        if (clen == 2 && path[start] == '.' && path[start + 1] == '.' && on > floor) {
+            size_t q = on;
+            while (q > floor && out[q - 1] != '/') q--;
+            if (q > floor && out[q - 1] == '/') q--;
+            on = q;
+            continue;
+        }
+
+        if (on > 0 && out[on - 1] != '/' && out[on - 1] != ':') out[on++] = '/';
+        size_t k = 0;
+        while (k < clen && on + 1 < cap) out[on++] = path[start + k++];
+    }
+
+    if (on == 0) out[on++] = '.';
+    if (on >= cap) on = cap - 1;
+    out[on] = '\0';
+}

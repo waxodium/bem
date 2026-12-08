@@ -1,0 +1,55 @@
+as std {
+    export const X86_RAX = 0;
+    export const X86_RCX = 1;
+    export const X86_RDX = 2;
+    export const X86_RBX = 3;
+    export const X86_RSP = 4;
+    export const X86_RBP = 5;
+    export const X86_RSI = 6;
+    export const X86_RDI = 7;
+    export const X86_R8  = 8;
+    export const X86_R9  = 9;
+    export const X86_R10 = 10;
+    export const X86_R11 = 11;
+    export const X86_R12 = 12;
+    export const X86_R13 = 13;
+    export const X86_R14 = 14;
+    export const X86_R15 = 15;
+
+    export fn x86_nop() { write(0x90); }
+    export fn x86_int3() { write(0xCC); }
+    export fn x86_ret() { write(0xC3); }
+    export fn x86_syscall() { write(0x0F); write(0x05); }
+
+    export fn x86_push_rax() { write(0x50); }
+    export fn x86_pop_rax() { write(0x58); }
+    export fn x86_push_rdi() { write(0x57); }
+    export fn x86_pop_rdi() { write(0x5F); }
+
+    export fn x86_xor_rax_rax() { write(0x48); write(0x31); write(0xC0); }
+    export fn x86_xor_edi_edi() { write(0x31); write(0xFF); }
+    export fn x86_xor_rdi_rdi() { write(0x48); write(0x31); write(0xFF); }
+    export fn x86_xor_rsi_rsi() { write(0x48); write(0x31); write(0xF6); }
+    export fn x86_xor_rdx_rdx() { write(0x48); write(0x31); write(0xD2); }
+
+    export fn x86_mov_eax(int imm) { write(0xB8); write<4> imm; }
+    export fn x86_mov_ecx(int imm) { write(0xB9); write<4> imm; }
+    export fn x86_mov_edx(int imm) { write(0xBA); write<4> imm; }
+    export fn x86_mov_ebx(int imm) { write(0xBB); write<4> imm; }
+    export fn x86_mov_esi(int imm) { write(0xBE); write<4> imm; }
+    export fn x86_mov_edi(int imm) { write(0xBF); write<4> imm; }
+
+    export fn x86_mov_rax_imm64(int imm) { write(0x48); write(0xB8); write<8> imm; }
+    export fn x86_mov_rdi_imm64(int imm) { write(0x48); write(0xBF); write<8> imm; }
+    export fn x86_mov_rsi_imm64(int imm) { write(0x48); write(0xBE); write<8> imm; }
+    export fn x86_mov_rdx_imm64(int imm) { write(0x48); write(0xBA); write<8> imm; }
+
+    export fn x86_add_rax_imm32(int imm) { write(0x48); write(0x05); write<4> imm; }
+    export fn x86_sub_rax_imm32(int imm) { write(0x48); write(0x2D); write<4> imm; }
+    export fn x86_cmp_rax_imm32(int imm) { write(0x48); write(0x3D); write<4> imm; }
+
+    export fn x86_jmp_rel32(int off) { write(0xE9); write<4> off; }
+    export fn x86_call_rel32(int off) { write(0xE8); write<4> off; }
+
+    export fn x86_lea_rip(int off) { write(0x48); write(0x8D); write(0x3D); write<4> off; }
+}

@@ -336,6 +336,8 @@ Dep *dep_find(const char *path);
 void dep_graph_free(void);
 
 unsigned char *read_source_file(const char *path, size_t *out_n);
+
+void canon_path(char *out, size_t cap, const char *path);
 unsigned char *read_path_bytes(const char *path, size_t *out_n);
 unsigned char *read_path_bytes_quiet(const char *path, size_t *out_n);
 char *read_resolve_path(const char *path, const char *source_path);

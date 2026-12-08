@@ -1,0 +1,17 @@
+/*
+    BEM standard library: alignto
+
+    Advances the bit cursor to the next multiple of `unit` bits using only
+    the bit-position primitives `bittell` and `seekbits`.
+
+    Usage:
+        include "stdlib/alignto.bem";
+        std.alignto(16);
+*/
+
+as std {
+    export fn alignto(int unit) {
+        const at = bittell();
+        seekbits(((at + unit - 1) / unit) * unit);
+    }
+}

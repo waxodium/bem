@@ -193,6 +193,8 @@ static const char *const ERROR_STRINGS[ERR_MAX] = {
     [ERR_RUNTIME_NOT_REGION] = ERR_MSG_RUNTIME_NOT_REGION,
     [ERR_RUNTIME_UNKNOWN_REGION] = ERR_MSG_RUNTIME_UNKNOWN_REGION,
     [ERR_RUNTIME_SIZE_BYTES] = ERR_MSG_RUNTIME_SIZE_BYTES,
+    [ERR_RUNTIME_NEG_SEEKBITS] = ERR_MSG_RUNTIME_NEG_SEEKBITS,
+    [ERR_RUNTIME_ABORT] = ERR_MSG_RUNTIME_ABORT,
 
     [ERR_CODEGEN_UNKNOWN_WRITE] = ERR_MSG_CODEGEN_UNKNOWN_WRITE,
     [ERR_CODEGEN_NEG_FILL] = ERR_MSG_CODEGEN_NEG_FILL,
@@ -245,7 +247,7 @@ const char *error_category(enum ErrorCode code) {
         return "lex";
     if (code >= ERR_PARSE_UNEXPECTED_EOF && code <= ERR_PARSE_EXPORT_TARGET)
         return "parse";
-    if (code >= ERR_RUNTIME_REQ_INT && code <= ERR_RUNTIME_SIZE_BYTES)
+    if (code >= ERR_RUNTIME_REQ_INT && code <= ERR_RUNTIME_ABORT)
         return "runtime";
     if (code >= ERR_CODEGEN_UNKNOWN_WRITE && code <= ERR_CODEGEN_IMPORT_CIRCULAR)
         return "codegen";

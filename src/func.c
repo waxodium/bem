@@ -112,6 +112,38 @@ static Value fn_readtell(Interp *interp, Expr *e) {
     return vint((int64_t)interp->in_pos);
 }
 
+static Value fn_flush(Interp *interp, Expr *e) {
+    (void)e;
+    out_flush_bits(&interp->out);
+    return vint((int64_t)interp->out.pos);
+}
+
+static Value fn_bittell(Interp *interp, Expr *e) {
+    (void)e;
+    return vint((int64_t)(interp->out.pos * 8 + (size_t)interp->out.bit_cnt));
+}
+
+static Value fn_seekbits(Interp *interp, Expr *e) {
+    int line = e->line, col = e->col;
+    int64_t target = as_int(interp, eval(interp, e->args[0]), line, col, "seekbits position");
+    if (target < 0)
+        runtime_error(interp, line, col, ERR_RUNTIME_NEG_SEEKBITS, ERR_MSG_RUNTIME_NEG_SEEKBITS);
+    out_seek_bits(&interp->out, (size_t)target);
+    return vint((int64_t)(interp->out.pos * 8 + (size_t)interp->out.bit_cnt));
+}
+
+static Value fn_abort(Interp *interp, Expr *e) {
+    Value v = eval(interp, e->args[0]);
+    if (v.kind != V_BYTES)
+        runtime_error(interp, e->line, e->col, ERR_RUNTIME_REQ_BYTES, ERR_MSG_RUNTIME_REQ_BYTES);
+    if (memchr(v.b.p, '\0', v.b.n))
+        runtime_error(interp, e->line, e->col, ERR_RUNTIME_ABORT,
+                      "abort() message contains a NUL byte");
+    char *msg = xstrndup((const char *)v.b.p, v.b.n);
+    runtime_error(interp, e->line, e->col, ERR_RUNTIME_ABORT, "%s", msg);
+    return vint(0);
+}
+
 
 
 static const BuiltinParam PARAMS_READAT[] = {
@@ -143,6 +175,34 @@ static const Builtin ITEM_READTELL = {
     "readtell() takes no arguments", fn_readtell
 };
 
+static const BuiltinParam PARAMS_SEEKBITS[] = {
+    { "position", { TY_INT, 64 }, false, { V_INT, 0, { NULL, 0 }, false, 64 } }
+};
+
+static const BuiltinParam PARAMS_ABORT[] = {
+    { "message", { TY_BYTES, 0 }, false, { V_BYTES, 0, { NULL, 0 }, false, 0 } }
+};
+
+static const Builtin ITEM_FLUSH = {
+    "flush", NULL, 0, { V_INT, 0, { NULL, 0 }, false, 64 },
+    "flush() takes no arguments", fn_flush
+};
+
+static const Builtin ITEM_BITTELL = {
+    "bittell", NULL, 0, { V_INT, 0, { NULL, 0 }, false, 64 },
+    "bittell() takes no arguments", fn_bittell
+};
+
+static const Builtin ITEM_SEEKBITS = {
+    "seekbits", PARAMS_SEEKBITS, 1, { V_INT, 0, { NULL, 0 }, false, 64 },
+    "seekbits(position) takes 1 argument", fn_seekbits
+};
+
+static const Builtin ITEM_ABORT = {
+    "abort", PARAMS_ABORT, 1, { V_INT, 0, { NULL, 0 }, false, 64 },
+    "abort(message) takes 1 argument", fn_abort
+};
+
 static void registry_load(void) {
     static bool loaded;
     if (loaded) return;
@@ -152,6 +212,10 @@ static void registry_load(void) {
     builtin_define(&ITEM_READAT);
     builtin_define(&ITEM_READSEEK);
     builtin_define(&ITEM_READTELL);
+    builtin_define(&ITEM_FLUSH);
+    builtin_define(&ITEM_BITTELL);
+    builtin_define(&ITEM_SEEKBITS);
+    builtin_define(&ITEM_ABORT);
 
     emit_register();
     include_register();

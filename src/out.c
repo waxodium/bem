@@ -81,21 +81,36 @@ void out_bits(Output *o, uint64_t v, int nbits) {
     }
 }
 
+void out_seek_bits(Output *o, size_t target) {
+    size_t bitpos = o->pos * 8 + (size_t)o->bit_cnt;
+    size_t byte = target / 8;
+    int bit = (int)(target % 8);
+    if (target >= bitpos && byte == o->pos) {
+        /* stay in the current byte: extend the pending zero bits */
+        o->bit_acc <<= (unsigned)(bit - o->bit_cnt);
+        o->bit_cnt = bit;
+        return;
+    }
+
+    if (target < bitpos) {
+        /* rewind: drop pending bits, then reposition */
+        o->bit_acc = 0;
+        o->bit_cnt = 0;
+        out_move_to(o, byte);
+        o->bit_cnt = bit;
+        return;
+    }
+
+    out_flush_bits(o);
+    out_move_to(o, byte);
+    o->bit_cnt = bit;
+}
+
 void out_align_bits(Output *o, size_t unit) {
     size_t bitpos = o->pos * 8 + (size_t)o->bit_cnt;
     size_t rem = bitpos % unit;
     if (rem == 0) return;
-    size_t target = bitpos + (unit - rem);
-    size_t byte = target / 8;
-    int bit = (int)(target % 8);
-    if (byte == o->pos && bit >= o->bit_cnt) {
-        o->bit_acc <<= (unsigned)(bit - o->bit_cnt);
-        o->bit_cnt = bit;
-    } else {
-        out_flush_bits(o);
-        out_move_to(o, byte);
-        o->bit_cnt = bit;
-    }
+    out_seek_bits(o, bitpos + (unit - rem));
 }
 
 void out_move_to(Output *o, size_t target) {

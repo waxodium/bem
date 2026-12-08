@@ -320,6 +320,7 @@ void out_write(Output *o, const unsigned char *data, size_t n);
 void out_repeat(Output *o, unsigned char byte, size_t n);
 void out_flush_bits(Output *o);
 void out_bits(Output *o, uint64_t v, int nbits);
+void out_seek_bits(Output *o, size_t target);
 void out_align_bits(Output *o, size_t unit);
 void out_move_to(Output *o, size_t target);
 uint64_t out_mask(int width);

@@ -102,6 +102,8 @@ typedef enum {
 #define ERR_MSG_RUNTIME_NOT_REGION "'%s' is a bytes resource, not a region"
 #define ERR_MSG_RUNTIME_UNKNOWN_REGION "unknown region or resource '%s'"
 #define ERR_MSG_RUNTIME_SIZE_BYTES "size() requires a bytes value"
+#define ERR_MSG_RUNTIME_NEG_SEEKBITS "seekbits: negative bit position"
+#define ERR_MSG_RUNTIME_ABORT "abort()"
 
 #define ERR_MSG_CODEGEN_UNKNOWN_WRITE "unknown write mode"
 #define ERR_MSG_CODEGEN_NEG_FILL "negative fill count"
@@ -212,6 +214,8 @@ enum ErrorCode {
     ERR_RUNTIME_NOT_REGION,
     ERR_RUNTIME_UNKNOWN_REGION,
     ERR_RUNTIME_SIZE_BYTES,
+    ERR_RUNTIME_NEG_SEEKBITS,
+    ERR_RUNTIME_ABORT,
 
     ERR_CODEGEN_UNKNOWN_WRITE,
     ERR_CODEGEN_NEG_FILL,

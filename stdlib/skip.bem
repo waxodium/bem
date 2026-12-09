@@ -1,16 +1,3 @@
-/*
-    BEM standard library: skip
-
-    Advances the output position by `count` bytes, zero-filling the gap.
-    Uses `abort` for validation, then `tell` and `seek`.  The target is
-    computed from the position before any pending bits are flushed,
-    matching the hardcoded instruction.
-
-    Usage:
-        include "stdlib/skip.bem";
-        std.skip(2);
-*/
-
 as std {
     export fn skip(int count) {
         if (count < 0) {

@@ -1,18 +1,3 @@
-/*
-    BEM standard library: pad
-
-    Grows the output to `target` bytes only when the current position is
-    before `target`, zero-filling the gap.  Uses `flush`, `abort`, `tell`
-    and `seek`.
-
-    `flush()` runs unconditionally, matching the hardcoded instruction,
-    which commits a pending partial bit byte even when it does not move.
-
-    Usage:
-        include "stdlib/pad.bem";
-        std.pad(16);
-*/
-
 as std {
     export fn pad(int target) {
         flush();

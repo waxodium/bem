@@ -1,14 +1,3 @@
-/*
-    BEM standard library: ELF64
-
-    Helpers for emitting a 64-bit little-endian ELF executable image by hand.
-    This mirrors helloworld/elf64.bem, but exposes the pieces as reusable
-    std.* helpers.  Values are written in the current output endianness.
-
-    Usage:
-        include "stdlib/elf64.bem";
-        std.elf64_ehdr(entry, phoff, phnum);
-*/
 as std {
     export const ELF64_BASE      = 0x400000;
     export const ELF64_EHDR_SIZE = 64;
@@ -44,12 +33,12 @@ as std {
     export fn elf64_ident() {
         write(0x7F);
         write(b"ELF");
-        u8(2);      /* ELFCLASS64 */
-        u8(1);      /* ELFDATA2LSB */
-        u8(1);      /* EV_CURRENT */
-        u8(0);      /* ELFOSABI_SYSV */
-        u8(0);      /* ABIVERSION */
-        fill(7, 0); /* EI_PAD */
+        u8(2);      
+        u8(1);      
+        u8(1);      
+        u8(0);      
+        u8(0);      
+        fill(7, 0); 
     }
 
     export fn elf64_ehdr(int entry, int phoff, int phnum) {
@@ -59,14 +48,14 @@ as std {
         u32(ELF64_EV_CURRENT);
         u64(entry);
         u64(phoff);
-        u64(0);                 /* e_shoff */
-        u32(0);                 /* e_flags */
+        u64(0);                 
+        u32(0);                 
         u16(ELF64_EHDR_SIZE);
         u16(ELF64_PHDR_SIZE);
         u16(phnum);
-        u16(ELF64_SHDR_SIZE);   /* e_shentsize */
-        u16(0);                 /* e_shnum */
-        u16(0);                 /* e_shstrndx */
+        u16(ELF64_SHDR_SIZE);   
+        u16(0);                 
+        u16(0);                 
     }
 
     export fn elf64_ehdr_full(int entry, int phoff, int phnum, int shoff, int shnum, int shstrndx) {

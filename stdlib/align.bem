@@ -1,17 +1,3 @@
-/*
-    BEM standard library: align
-
-    Byte-aligns the output position to a multiple of `unit` using only the
-    primitives `flush`, `tell` and `seek`.
-
-    `flush()` commits any pending partial bit byte, which is what the
-    hardcoded instruction does before rounding the byte position.
-
-    Usage:
-        include "stdlib/align.bem";
-        std.align(4);
-*/
-
 as std {
     export fn align(int unit) {
         flush();

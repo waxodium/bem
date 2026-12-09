@@ -1,0 +1,729 @@
+as x64 {
+
+    
+    
+    
+
+    export fn u8(int value)  { write<1> value; }
+    export fn u16(int value) { u8(value & 0xFF); u8((value >> 8) & 0xFF); }
+    export fn u32(int value) { u8(value & 0xFF); u8((value >> 8) & 0xFF); u8((value >> 16) & 0xFF); u8((value >> 24) & 0xFF); }
+    export fn u64(int value) {
+        u8(value & 0xFF);
+        u8((value >> 8) & 0xFF);
+        u8((value >> 16) & 0xFF);
+        u8((value >> 24) & 0xFF);
+        u8((value >> 32) & 0xFF);
+        u8((value >> 40) & 0xFF);
+        u8((value >> 48) & 0xFF);
+        u8((value >> 56) & 0xFF);
+    }
+    export fn i8(int value)  { write<1> value; }
+    export fn i16(int value) { u16(value); }
+    export fn i32(int value) { u32(value); }
+    export fn i64(int value) { u64(value); }
+
+    
+    
+    
+
+    export fn mask(int width) {
+        if (width < 0 || width > 64) {
+            abort("x64: mask width must be 0..64");
+        }
+        if (width == 0) {
+            return 0;
+        }
+        if (width == 64) {
+            return -1;
+        }
+        if (width == 63) {
+            return 0x7FFFFFFFFFFFFFFF;
+        }
+        return (1 << width) - 1;
+    }
+
+    export fn extract(int value, int position, int width) {
+        if (position < 0 || width < 0 || position > 63 || position + width > 64) {
+            abort("x64: invalid bit field position or width");
+        }
+        return (value >> position) & mask(width);
+    }
+
+    export fn insert(int value, int position, int width) {
+        if (position < 0 || width < 0 || position > 63 || position + width > 64) {
+            abort("x64: invalid bit field position or width");
+        }
+        return (value & mask(width)) << position;
+    }
+
+    export fn bit(int value, int position) {
+        return extract(value, position, 1);
+    }
+
+    export fn low3(int value) { return value & 7; }
+    export fn low4(int value) { return value & 15; }
+
+    export fn is_high_byte_reg(int reg) {
+        return (reg & 0xF00) == 0x100;
+    }
+
+    export fn requires_rex_byte(int reg) {
+        if (reg >= 8 && reg <= 15) { return 1; }
+        if ((reg & 0xF00) == 0x200) { return 1; }
+        return 0;
+    }
+
+    export fn byte_reg_low3(int reg) {
+        return reg & 7;
+    }
+
+    export fn check_byte_reg(int reg) {
+        
+        if (reg >= 0 && reg <= 7) { return; }
+        if (reg >= 8 && reg <= 15) { return; }
+        if (reg == 0x104 || reg == 0x105 || reg == 0x106 || reg == 0x107) { return; }
+        if (reg == 0x204 || reg == 0x205 || reg == 0x206 || reg == 0x207) { return; }
+        abort("x64: invalid byte register");
+    }
+    export fn low5(int value) { return value & 31; }
+    export fn high1(int value) { return (value >> 3) & 1; }
+
+    
+    
+    
+
+    export fn check_reg(int reg) {
+        if (reg < 0 || reg > 15) {
+            abort("x64: general-purpose register must be 0..15");
+        }
+    }
+
+    export fn check_gpr(int reg) {
+        check_reg(reg);
+    }
+
+    export fn check_mask_reg(int reg) {
+        if (reg < 0 || reg > 7) {
+            abort("x64: mask register must be 0..7");
+        }
+    }
+
+    export fn check_segment_reg(int reg) {
+        if (reg < 0 || reg > 5) {
+            abort("x64: segment register must be 0..5");
+        }
+    }
+
+    export fn check_control_reg(int reg) {
+        
+        if (reg != 0 && reg != 2 && reg != 3 && reg != 4 && reg != 8) {
+            abort("x64: invalid control register");
+        }
+    }
+
+    export fn check_debug_reg(int reg) {
+        
+        if (reg != 0 && reg != 1 && reg != 2 && reg != 3 && reg != 6 && reg != 7) {
+            abort("x64: invalid debug register");
+        }
+    }
+
+    export fn check_vec_reg(int reg) {
+        if (reg < 0 || reg > 31) {
+            abort("x64: vector register must be 0..31");
+        }
+    }
+
+    export fn check_width(int width) {
+        if (width != 8 && width != 16 && width != 32 && width != 64) {
+            abort("x86_64: operand width must be 8, 16, 32 or 64");
+        }
+    }
+
+    export fn check_scale(int scale) {
+        if (scale < 0 || scale > 3) {
+            abort("x86_64: SIB scale must be 0..3");
+        }
+    }
+
+    export fn check_mod(int mod) {
+        if (mod < 0 || mod > 3) {
+            abort("x86_64: ModR/M mod must be 0..3");
+        }
+    }
+
+    export fn check_disp8(int disp) {
+        if (disp < -128 || disp > 127) {
+            abort("x86_64: displacement does not fit in 8 bits");
+        }
+    }
+
+    export fn check_disp32(int disp) {
+        if (disp < -2147483648 || disp > 2147483647) {
+            abort("x86_64: displacement does not fit in 32 bits");
+        }
+    }
+
+    export fn check_imm_width(int width) {
+        check_width(width);
+    }
+
+    export const RAX = 0;
+    export const RCX = 1;
+    export const RDX = 2;
+    export const RBX = 3;
+    export const RSP = 4;
+    export const RBP = 5;
+    export const RSI = 6;
+    export const RDI = 7;
+    export const R8 = 8;
+    export const R9 = 9;
+    export const R10 = 10;
+    export const R11 = 11;
+    export const R12 = 12;
+    export const R13 = 13;
+    export const R14 = 14;
+    export const R15 = 15;
+    export const EAX = 0;
+    export const ECX = 1;
+    export const EDX = 2;
+    export const EBX = 3;
+    export const ESP = 4;
+    export const EBP = 5;
+    export const ESI = 6;
+    export const EDI = 7;
+    export const R8D = 8;
+    export const R9D = 9;
+    export const R10D = 10;
+    export const R11D = 11;
+    export const R12D = 12;
+    export const R13D = 13;
+    export const R14D = 14;
+    export const R15D = 15;
+    export const AX = 0;
+    export const CX = 1;
+    export const DX = 2;
+    export const BX = 3;
+    export const SP = 4;
+    export const BP = 5;
+    export const SI = 6;
+    export const DI = 7;
+    export const R8W = 8;
+    export const R9W = 9;
+    export const R10W = 10;
+    export const R11W = 11;
+    export const R12W = 12;
+    export const R13W = 13;
+    export const R14W = 14;
+    export const R15W = 15;
+    export const AL = 0;
+    export const CL = 1;
+    export const DL = 2;
+    export const BL = 3;
+    export const AH = 0x104;
+    export const CH = 0x105;
+    export const DH = 0x106;
+    export const BH = 0x107;
+    export const SPL = 0x204;
+    export const BPL = 0x205;
+    export const SIL = 0x206;
+    export const DIL = 0x207;
+    export const R8B = 8;
+    export const R9B = 9;
+    export const R10B = 10;
+    export const R11B = 11;
+    export const R12B = 12;
+    export const R13B = 13;
+    export const R14B = 14;
+    export const R15B = 15;
+    export const CC_O = 0;
+    export const CC_NO = 1;
+    export const CC_B = 2;
+    export const CC_C = 2;
+    export const CC_AE = 3;
+    export const CC_NC = 3;
+    export const CC_E = 4;
+    export const CC_Z = 4;
+    export const CC_NE = 5;
+    export const CC_NZ = 5;
+    export const CC_BE = 6;
+    export const CC_A = 7;
+    export const CC_S = 8;
+    export const CC_NS = 9;
+    export const CC_P = 10;
+    export const CC_NP = 11;
+    export const CC_L = 12;
+    export const CC_GE = 13;
+    export const CC_LE = 14;
+    export const CC_G = 15;
+    export const MODRM_MEM = 0;
+    export const MODRM_MEM_DISP8 = 1;
+    export const MODRM_MEM_DISP32 = 2;
+    export const MODRM_REG = 3;
+    export const SIB_SCALE_1 = 0;
+    export const SIB_SCALE_2 = 1;
+    export const SIB_SCALE_4 = 2;
+    export const SIB_SCALE_8 = 3;
+    export const PREFIX_LOCK = 240;
+    export const PREFIX_CS_OVERRIDE = 46;
+    export const PREFIX_SS_OVERRIDE = 54;
+    export const PREFIX_DS_OVERRIDE = 62;
+    export const PREFIX_ES_OVERRIDE = 38;
+    export const PREFIX_FS_OVERRIDE = 100;
+    export const PREFIX_GS_OVERRIDE = 101;
+    export const PREFIX_OPERAND_SIZE = 102;
+    export const PREFIX_ADDRESS_SIZE = 103;
+    export const PREFIX_REPNE = 242;
+    export const PREFIX_REP = 243;
+    export const PREFIX_REPE = 243;
+    export const ALU_ADD = 0;
+    export const ALU_OR = 1;
+    export const ALU_ADC = 2;
+    export const ALU_SBB = 3;
+    export const ALU_AND = 4;
+    export const ALU_SUB = 5;
+    export const ALU_XOR = 6;
+    export const ALU_CMP = 7;
+    export const SEG_ES = 0;
+    export const SEG_CS = 1;
+    export const SEG_SS = 2;
+    export const SEG_DS = 3;
+    export const SEG_FS = 4;
+    export const SEG_GS = 5;
+    export const CR0 = 0;
+    export const CR2 = 2;
+    export const CR3 = 3;
+    export const CR4 = 4;
+    export const CR8 = 8;
+    export const DR0 = 0;
+    export const DR1 = 1;
+    export const DR2 = 2;
+    export const DR3 = 3;
+    export const DR6 = 6;
+    export const DR7 = 7;
+    export const ST0 = 0;
+    export const ST1 = 1;
+    export const ST2 = 2;
+    export const ST3 = 3;
+    export const ST4 = 4;
+    export const ST5 = 5;
+    export const ST6 = 6;
+    export const ST7 = 7;
+    export const MM0 = 0;
+    export const MM1 = 1;
+    export const MM2 = 2;
+    export const MM3 = 3;
+    export const MM4 = 4;
+    export const MM5 = 5;
+    export const MM6 = 6;
+    export const MM7 = 7;
+    export const XMM0 = 0;
+    export const YMM0 = 0;
+    export const ZMM0 = 0;
+    export const XMM1 = 1;
+    export const YMM1 = 1;
+    export const ZMM1 = 1;
+    export const XMM2 = 2;
+    export const YMM2 = 2;
+    export const ZMM2 = 2;
+    export const XMM3 = 3;
+    export const YMM3 = 3;
+    export const ZMM3 = 3;
+    export const XMM4 = 4;
+    export const YMM4 = 4;
+    export const ZMM4 = 4;
+    export const XMM5 = 5;
+    export const YMM5 = 5;
+    export const ZMM5 = 5;
+    export const XMM6 = 6;
+    export const YMM6 = 6;
+    export const ZMM6 = 6;
+    export const XMM7 = 7;
+    export const YMM7 = 7;
+    export const ZMM7 = 7;
+    export const XMM8 = 8;
+    export const YMM8 = 8;
+    export const ZMM8 = 8;
+    export const XMM9 = 9;
+    export const YMM9 = 9;
+    export const ZMM9 = 9;
+    export const XMM10 = 10;
+    export const YMM10 = 10;
+    export const ZMM10 = 10;
+    export const XMM11 = 11;
+    export const YMM11 = 11;
+    export const ZMM11 = 11;
+    export const XMM12 = 12;
+    export const YMM12 = 12;
+    export const ZMM12 = 12;
+    export const XMM13 = 13;
+    export const YMM13 = 13;
+    export const ZMM13 = 13;
+    export const XMM14 = 14;
+    export const YMM14 = 14;
+    export const ZMM14 = 14;
+    export const XMM15 = 15;
+    export const YMM15 = 15;
+    export const ZMM15 = 15;
+    export const XMM16 = 16;
+    export const YMM16 = 16;
+    export const ZMM16 = 16;
+    export const XMM17 = 17;
+    export const YMM17 = 17;
+    export const ZMM17 = 17;
+    export const XMM18 = 18;
+    export const YMM18 = 18;
+    export const ZMM18 = 18;
+    export const XMM19 = 19;
+    export const YMM19 = 19;
+    export const ZMM19 = 19;
+    export const XMM20 = 20;
+    export const YMM20 = 20;
+    export const ZMM20 = 20;
+    export const XMM21 = 21;
+    export const YMM21 = 21;
+    export const ZMM21 = 21;
+    export const XMM22 = 22;
+    export const YMM22 = 22;
+    export const ZMM22 = 22;
+    export const XMM23 = 23;
+    export const YMM23 = 23;
+    export const ZMM23 = 23;
+    export const XMM24 = 24;
+    export const YMM24 = 24;
+    export const ZMM24 = 24;
+    export const XMM25 = 25;
+    export const YMM25 = 25;
+    export const ZMM25 = 25;
+    export const XMM26 = 26;
+    export const YMM26 = 26;
+    export const ZMM26 = 26;
+    export const XMM27 = 27;
+    export const YMM27 = 27;
+    export const ZMM27 = 27;
+    export const XMM28 = 28;
+    export const YMM28 = 28;
+    export const ZMM28 = 28;
+    export const XMM29 = 29;
+    export const YMM29 = 29;
+    export const ZMM29 = 29;
+    export const XMM30 = 30;
+    export const YMM30 = 30;
+    export const ZMM30 = 30;
+    export const XMM31 = 31;
+    export const YMM31 = 31;
+    export const ZMM31 = 31;
+    export const K0 = 0;
+    export const K1 = 1;
+    export const K2 = 2;
+    export const K3 = 3;
+    export const K4 = 4;
+    export const K5 = 5;
+    export const K6 = 6;
+    export const K7 = 7;
+
+    
+    
+    
+
+    
+
+    export fn lock() { u8(PREFIX_LOCK); }
+    export fn cs_override() { u8(PREFIX_CS_OVERRIDE); }
+    export fn ss_override() { u8(PREFIX_SS_OVERRIDE); }
+    export fn ds_override() { u8(PREFIX_DS_OVERRIDE); }
+    export fn es_override() { u8(PREFIX_ES_OVERRIDE); }
+    export fn fs_override() { u8(PREFIX_FS_OVERRIDE); }
+    export fn gs_override() { u8(PREFIX_GS_OVERRIDE); }
+    export fn operand_size() { u8(PREFIX_OPERAND_SIZE); }
+    export fn address_size() { u8(PREFIX_ADDRESS_SIZE); }
+    export fn repne() { u8(PREFIX_REPNE); }
+    export fn rep() { u8(PREFIX_REP); }
+    export fn repe() { u8(PREFIX_REP); }
+
+    export fn rex(int w, int r, int x, int b) {
+        if (w != 0 && w != 1) {
+            abort("x64: REX.W must be 0 or 1");
+        }
+        check_reg(r);
+        check_reg(x);
+        check_reg(b);
+        u8(0x40 |
+           ((w & 1) << 3) |
+           (reg_ext(r) << 2) |
+           (reg_ext(x) << 1) |
+           reg_ext(b));
+    }
+
+    export fn rex_bare() {
+        u8(0x40);
+    }
+
+    export fn vex2(int r, int vvvv, int l, int pp) {
+        check_reg(r);
+        if (vvvv < 0 || vvvv > 15) { abort("x64: VEX vvvv must be 0..15"); }
+        if (l != 0 && l != 1) { abort("x64: VEX L must be 0 or 1"); }
+        if (pp < 0 || pp > 3) { abort("x64: VEX pp must be 0..3"); }
+        u8(0xC5);
+        u8((( (~reg_ext(r)) & 1) << 7) |
+           (((~vvvv) & 0x0F) << 3) |
+           ((l & 1) << 2) |
+           (pp & 3));
+    }
+
+    export fn vex3(int r, int x, int b, int mmmmm, int w, int vvvv, int l, int pp) {
+        check_reg(r); check_reg(x); check_reg(b);
+        if (mmmmm < 0 || mmmmm > 31) { abort("x64: VEX mmmmm must be 0..31"); }
+        if (w != 0 && w != 1) { abort("x64: VEX W must be 0 or 1"); }
+        if (vvvv < 0 || vvvv > 15) { abort("x64: VEX vvvv must be 0..15"); }
+        if (l != 0 && l != 1) { abort("x64: VEX L must be 0 or 1"); }
+        if (pp < 0 || pp > 3) { abort("x64: VEX pp must be 0..3"); }
+        u8(0xC4);
+        u8((( (~reg_ext(r)) & 1) << 7) |
+           (((~reg_ext(x)) & 1) << 6) |
+           (((~reg_ext(b)) & 1) << 5) |
+           (mmmmm & 0x1F));
+        u8(((w & 1) << 7) |
+           (((~vvvv) & 0x0F) << 3) |
+           ((l & 1) << 2) |
+           (pp & 3));
+    }
+
+    export fn evex(int reg, int index, int base, int mm, int w, int vvvv, int l, int z, int bcast, int aaa, int pp) {
+        check_vec_reg(reg);
+        if (index != -1) { check_vec_reg(index); }
+        if (base != -1) { check_vec_reg(base); }
+        if (mm < 1 || mm > 3) { abort("x64: invalid EVEX map selector"); }
+        if (w != 0 && w != 1) { abort("x64: EVEX W must be 0 or 1"); }
+        if (vvvv < 0 || vvvv > 31) { abort("x64: EVEX vvvv must be 0..31"); }
+        if (l < 0 || l > 3) { abort("x64: EVEX L must be 0..3"); }
+        if (z != 0 && z != 1) { abort("x64: EVEX Z must be 0 or 1"); }
+        if (bcast != 0 && bcast != 1) { abort("x64: EVEX B must be 0 or 1"); }
+        if (aaa < 0 || aaa > 7) { abort("x64: EVEX aaa must be 0..7"); }
+        if (pp < 0 || pp > 3) { abort("x64: EVEX pp must be 0..3"); }
+        int r_ext = reg_ext(reg);
+        int r_ext2 = reg_ext2(reg);
+        int x_ext = 0;
+        if (index != -1) { x_ext = reg_ext(index); }
+        int b_ext = 0;
+        if (base != -1) { b_ext = reg_ext(base); }
+        int p0 = (((~r_ext) & 1) << 7) |
+                 (((~x_ext) & 1) << 6) |
+                 (((~b_ext) & 1) << 5) |
+                 (((~r_ext2) & 1) << 4) |
+                 (mm & 3);
+        int p1 = ((w & 1) << 7) |
+                 (((~vvvv) & 0x0F) << 3) |
+                 (1 << 2) |
+                 (pp & 3);
+        int p2 = ((z & 1) << 7) |
+                 (((l >> 1) & 1) << 6) |
+                 ((l & 1) << 5) |
+                 ((bcast & 1) << 4) |
+                 (((((~vvvv) >> 4) & 1)) << 3) |
+                 (aaa & 7);
+        u8(0x62);
+        u8(p0);
+        u8(p1);
+        u8(p2);
+    }
+
+    
+    
+    
+
+    export fn rex_mem(int w, int reg, int has_index, int index, int has_base, int base) {
+        check_reg(reg);
+        if (has_index != 0 && has_index != 1) {
+            abort("x64: has_index must be 0 or 1");
+        }
+        if (has_base != 0 && has_base != 1) {
+            abort("x64: has_base must be 0 or 1");
+        }
+        if (has_index == 1) {
+            check_reg(index);
+        }
+        if (has_base == 1) {
+            check_reg(base);
+        }
+        int x = 0;
+        if (has_index == 1) {
+            x = index;
+        }
+        int b = 0;
+        if (has_base == 1) {
+            b = base;
+        }
+        rex(w, reg, x, b);
+    }
+
+    export fn mem_base(int reg, int base, int disp) {
+        if (reg < 0 || reg > 7) { abort("x64: ModR/M reg must be 0..7"); }
+        check_reg(base);
+        int low = base & 7;
+        int mod;
+        int dw;
+        if (disp == 0 && low != 5) {
+            mod = 0;
+            dw = 0;
+        } else if (disp >= -128 && disp <= 127) {
+            mod = 1;
+            dw = 1;
+            check_disp8(disp);
+        } else {
+            mod = 2;
+            dw = 4;
+            check_disp32(disp);
+        }
+        modrm(mod, reg, base & 7);
+        if (low == 4) {
+            sib(0, 4, base & 7);
+        }
+        if (dw == 1) {
+            i8(disp);
+        }
+        if (dw == 4) {
+            i32(disp);
+        }
+    }
+
+    export fn mem_rip(int reg, int disp) {
+        if (reg < 0 || reg > 7) { abort("x64: ModR/M reg must be 0..7"); }
+        check_disp32(disp);
+        modrm(MODRM_MEM, reg, 5);
+        i32(disp);
+    }
+
+    export fn mem_index(int reg, int base, int has_base, int index, int has_index, int scale, int disp) {
+        if (reg < 0 || reg > 7) { abort("x64: ModR/M reg must be 0..7"); }
+        if (has_base != 0 && has_base != 1) { abort("x64: has_base must be 0 or 1"); }
+        if (has_index != 0 && has_index != 1) { abort("x64: has_index must be 0 or 1"); }
+        if (has_base == 1) {
+            check_reg(base);
+        }
+        if (has_index == 1) {
+            check_reg(index);
+            check_scale(scale);
+            
+            if ((index & 7) == 4 && ((index >> 3) & 1) == 0) {
+                abort("x64: RSP is not a valid index register");
+            }
+        }
+        int mod;
+        int dw;
+        if (has_base == 1) {
+            int low = base & 7;
+            if (disp == 0 && low != 5) {
+                mod = 0;
+                dw = 0;
+            } else if (disp >= -128 && disp <= 127) {
+                mod = 1;
+                dw = 1;
+                check_disp8(disp);
+            } else {
+                mod = 2;
+                dw = 4;
+                check_disp32(disp);
+            }
+        } else {
+            mod = 0;
+            dw = 4;
+            check_disp32(disp);
+        }
+        modrm(mod, reg, 4);
+        int sib_base;
+        if (has_base == 1) {
+            sib_base = base & 7;
+        } else {
+            sib_base = 5;
+        }
+        int sib_index;
+        if (has_index == 1) {
+            sib_index = index & 7;
+        } else {
+            sib_index = 4;
+        }
+        int sib_scale = 0;
+        if (has_index == 1) {
+            sib_scale = scale & 3;
+        }
+        sib(sib_scale, sib_index, sib_base);
+        if (dw == 1) {
+            i8(disp);
+        }
+        if (dw == 4) {
+            i32(disp);
+        }
+    }
+
+    
+    
+    
+
+    export fn imm8(int value) { u8(value); }
+    export fn imm16(int value) { u16(value); }
+    export fn imm32(int value) { u32(value); }
+    export fn imm64(int value) { u64(value); }
+
+    export fn imm(int value, int width) {
+        check_imm_width(width);
+        if (width == 8) { u8(value); }
+        if (width == 16) { u16(value); }
+        if (width == 32) { u32(value); }
+        if (width == 64) { u64(value); }
+    }
+
+    export fn evex_disp8(int disp, int tuple_scale) {
+        if (tuple_scale <= 0) {
+            abort("x64: tuple scale must be positive");
+        }
+        if (disp % tuple_scale != 0) {
+            abort("x64: displacement not divisible by tuple scale");
+        }
+        int q = disp / tuple_scale;
+        check_disp8(q);
+        i8(q);
+    }
+
+    
+    
+    
+
+    export fn rel8(int value) { check_disp8(value); i8(value); }
+    export fn rel16(int value) { check_disp16(value); i16(value); }
+    export fn rel32(int value) { check_disp32(value); i32(value); }
+
+    export fn rel8_to(int target) {
+        int d = target - (tell() + 1);
+        check_disp8(d);
+        i8(d);
+    }
+
+    export fn rel32_to(int target) {
+        int d = target - (tell() + 4);
+        check_disp32(d);
+        i32(d);
+    }
+
+    export fn reg_ext(int reg) { return (reg >> 3) & 1; }
+    export fn reg_ext2(int reg) { return (reg >> 4) & 1; }
+
+    export fn modrm(int mod, int reg, int rm) {
+        check_mod(mod);
+        if (reg < 0 || reg > 7) { abort("x64: ModR/M reg must be 0..7"); }
+        if (rm < 0 || rm > 7) { abort("x64: ModR/M rm must be 0..7"); }
+        u8(((mod & 3) << 6) |
+           ((reg & 7) << 3) |
+           (rm & 7));
+    }
+
+    export fn sib(int scale, int index, int base) {
+        check_scale(scale);
+        if (index < 0 || index > 7) { abort("x64: SIB index must be 0..7"); }
+        if (base < 0 || base > 7) { abort("x64: SIB base must be 0..7"); }
+        u8(((scale & 3) << 6) |
+           ((index & 7) << 3) |
+           (base & 7));
+    }
+
+}

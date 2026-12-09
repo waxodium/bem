@@ -1,0 +1,256 @@
+include "stdlib/arch/x64.bem";
+
+as x64i {
+
+    
+    
+    
+
+    fn gpr_for_width(int width, int reg) {
+        if (width == 8) {
+            x64.check_byte_reg(reg);
+        } else {
+            x64.check_gpr(reg);
+        }
+    }
+
+    fn low3_reg(int reg) {
+        return reg & 7;
+    }
+
+    fn rex_reg(int reg) {
+        
+        
+        if (reg >= 0 && reg <= 15) { return reg; }
+        return reg & 7;
+    }
+
+    fn check_imm8_range(int value) {
+        if (value < -128 || value > 255) {
+            abort("x64i: immediate does not fit in 8 bits");
+        }
+    }
+
+    fn check_imm16_range(int value) {
+        if (value < -32768 || value > 65535) {
+            abort("x64i: immediate does not fit in 16 bits");
+        }
+    }
+
+    fn check_imm32_range(int value) {
+        if (value < -2147483648 || value > 4294967295) {
+            abort("x64i: immediate does not fit in 32 bits");
+        }
+    }
+
+    fn high_byte_conflict(int width, int a, int b) {
+        if (width == 8) {
+            if (x64.is_high_byte_reg(a) != 0 || x64.is_high_byte_reg(b) != 0) {
+                if (x64.requires_rex_byte(a) != 0 || x64.requires_rex_byte(b) != 0) {
+                    abort("x64i: high-byte register cannot be used with REX");
+                }
+            }
+        }
+    }
+
+    
+    
+    
+
+    
+    export fn reg_reg(int width, int opcode, int dst, int src) {
+        x64.check_width(width);
+        gpr_for_width(width, dst);
+        gpr_for_width(width, src);
+
+        if (width == 8) {
+            high_byte_conflict(width, dst, src);
+        }
+
+        int w = 0;
+        if (width == 64) { w = 1; }
+
+        int rex_needed = 0;
+        if (width == 64) { rex_needed = 1; }
+        if (x64.requires_rex_byte(dst) != 0 || x64.requires_rex_byte(src) != 0) {
+            rex_needed = 1;
+        }
+        if (width == 8 && (x64.requires_rex_byte(dst) != 0 || x64.requires_rex_byte(src) != 0)) {
+            rex_needed = 1;
+        }
+
+        if (width == 16) {
+            x64.operand_size();
+        }
+        if (rex_needed != 0) {
+            x64.rex(w, rex_reg(src), 0, rex_reg(dst));
+        }
+
+        x64.u8(opcode);
+        x64.modrm(3, low3_reg(src), low3_reg(dst));
+    }
+
+    
+    export fn reg_imm(int width, int opcode, int dst, int imm) {
+        x64.check_width(width);
+        gpr_for_width(width, dst);
+
+        if (width == 8) {
+            if (x64.is_high_byte_reg(dst) != 0 && x64.requires_rex_byte(dst) != 0) {
+                abort("x64i: high-byte register cannot be used with REX");
+            }
+            check_imm8_range(imm);
+            int rex_needed = 0;
+            if (x64.requires_rex_byte(dst) != 0) { rex_needed = 1; }
+            if (rex_needed != 0) {
+                x64.rex(0, 0, 0, rex_reg(dst));
+            }
+            x64.u8(opcode + low3_reg(dst));
+            x64.u8(imm & 0xFF);
+            return;
+        }
+
+        if (width == 16) {
+            check_imm16_range(imm);
+            int rex_needed = 0;
+            if (x64.requires_rex_byte(dst) != 0) { rex_needed = 1; }
+            x64.operand_size();
+            if (rex_needed != 0) {
+                x64.rex(0, 0, 0, rex_reg(dst));
+            }
+            x64.u8(opcode + low3_reg(dst));
+            x64.u16(imm);
+            return;
+        }
+
+        if (width == 32) {
+            check_imm32_range(imm);
+            int rex_needed = 0;
+            if (x64.requires_rex_byte(dst) != 0) { rex_needed = 1; }
+            if (rex_needed != 0) {
+                x64.rex(0, 0, 0, rex_reg(dst));
+            }
+            x64.u8(opcode + low3_reg(dst));
+            x64.u32(imm);
+            return;
+        }
+
+        
+        int rex_needed = 1;
+        if (x64.requires_rex_byte(dst) != 0) { rex_needed = 1; }
+        x64.rex(1, 0, 0, rex_reg(dst));
+        x64.u8(opcode + low3_reg(dst));
+        x64.u64(imm);
+    }
+
+    
+    export fn reg_mem(int width, int opcode, int dst, int memory) {
+        x64.check_width(width);
+        gpr_for_width(width, dst);
+        x64.check_gpr(memory);
+
+        if (width == 8) {
+            if (x64.is_high_byte_reg(dst) != 0 && x64.requires_rex_byte(dst) != 0) {
+                abort("x64i: high-byte register cannot be used with REX");
+            }
+        }
+
+        int w = 0;
+        if (width == 64) { w = 1; }
+
+        int rex_needed = 0;
+        if (width == 64) { rex_needed = 1; }
+        if (x64.requires_rex_byte(memory) != 0) { rex_needed = 1; }
+        if (x64.requires_rex_byte(dst) != 0) { rex_needed = 1; }
+        if (width == 8 && x64.requires_rex_byte(dst) != 0) { rex_needed = 1; }
+
+        if (width == 16) {
+            x64.operand_size();
+        }
+        if (rex_needed != 0) {
+            x64.rex_mem(w, rex_reg(dst), 0, 0, 1, rex_reg(memory));
+        }
+
+        x64.u8(opcode);
+        x64.mem_base(low3_reg(dst), memory, 0);
+    }
+
+    
+    export fn mem_reg(int width, int opcode, int memory, int src) {
+        x64.check_width(width);
+        x64.check_gpr(memory);
+        gpr_for_width(width, src);
+
+        if (width == 8) {
+            if (x64.is_high_byte_reg(src) != 0 && x64.requires_rex_byte(src) != 0) {
+                abort("x64i: high-byte register cannot be used with REX");
+            }
+        }
+
+        int w = 0;
+        if (width == 64) { w = 1; }
+
+        int rex_needed = 0;
+        if (width == 64) { rex_needed = 1; }
+        if (x64.requires_rex_byte(memory) != 0) { rex_needed = 1; }
+        if (x64.requires_rex_byte(src) != 0) { rex_needed = 1; }
+        if (width == 8 && x64.requires_rex_byte(src) != 0) { rex_needed = 1; }
+
+        if (width == 16) {
+            x64.operand_size();
+        }
+        if (rex_needed != 0) {
+            x64.rex_mem(w, rex_reg(src), 0, 0, 1, rex_reg(memory));
+        }
+
+        x64.u8(opcode);
+        x64.mem_base(low3_reg(src), memory, 0);
+    }
+
+    
+    export fn mem_imm(int width, int opcode, int memory, int immediate) {
+        x64.check_width(width);
+        x64.check_gpr(memory);
+
+        int w = 0;
+        if (width == 64) { w = 1; }
+
+        int rex_needed = 0;
+        if (width == 64) { rex_needed = 1; }
+        if (x64.requires_rex_byte(memory) != 0) { rex_needed = 1; }
+
+        if (width == 8) {
+            check_imm8_range(immediate);
+        }
+        if (width == 16) {
+            check_imm16_range(immediate);
+        }
+        if (width == 32) {
+            check_imm32_range(immediate);
+        }
+
+        if (width == 16) {
+            x64.operand_size();
+        }
+        if (rex_needed != 0) {
+            x64.rex_mem(w, 0, 0, 0, 1, rex_reg(memory));
+        }
+
+        x64.u8(opcode);
+        x64.mem_base(0, memory, 0);
+
+        if (width == 8) {
+            x64.u8(immediate & 0xFF);
+        }
+        if (width == 16) {
+            x64.u16(immediate);
+        }
+        if (width == 32) {
+            x64.u32(immediate);
+        }
+        if (width == 64) {
+            x64.u64(immediate);
+        }
+    }
+
+}

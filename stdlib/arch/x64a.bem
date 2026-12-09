@@ -1,0 +1,152 @@
+include "stdlib/arch/x64.bem";
+include "stdlib/arch/x64i.bem";
+
+as x64a {
+
+    export fn syscall() { x64.u8(0x0F); x64.u8(0x05); }
+
+    fn rex_reg(int reg) {
+        if (reg >= 0 && reg <= 15) { return reg; }
+        return reg & 7;
+    }
+
+    export fn nop() { x64.u8(0x90); }
+
+    
+    export fn mov_rr(int width, int dst, int src) {
+        int opcode = 0x89;
+        if (width == 8) { opcode = 0x88; }
+        x64i.reg_reg(width, opcode, dst, src);
+    }
+
+    export fn mov_ri(int width, int dst, int imm) {
+        if (width == 8) {
+            x64.check_byte_reg(dst);
+            if (imm < -128 || imm > 255) { abort("x64a: immediate does not fit in 8 bits"); }
+            int rex = x64.requires_rex_byte(dst);
+            if (rex != 0) { x64.rex(0, 0, 0, rex_reg(dst)); }
+            x64.u8(0xB0 + (dst & 7));
+            x64.u8(imm & 0xFF);
+            return;
+        }
+        if (width == 16) {
+            x64.check_gpr(dst);
+            if (imm < -32768 || imm > 65535) { abort("x64a: immediate does not fit in 16 bits"); }
+            int rex = x64.requires_rex_byte(dst);
+            x64.operand_size();
+            if (rex != 0) { x64.rex(0, 0, 0, rex_reg(dst)); }
+            x64.u8(0xB8 + (dst & 7));
+            x64.u16(imm);
+            return;
+        }
+        if (width == 32) {
+            x64.check_gpr(dst);
+            if (imm < -2147483648 || imm > 4294967295) { abort("x64a: immediate does not fit in 32 bits"); }
+            int rex = x64.requires_rex_byte(dst);
+            if (rex != 0) { x64.rex(0, 0, 0, rex_reg(dst)); }
+            x64.u8(0xB8 + (dst & 7));
+            x64.u32(imm);
+            return;
+        }
+        
+        x64.check_gpr(dst);
+        if (imm >= -2147483648 && imm <= 2147483647) {
+            x64.rex(1, 0, 0, rex_reg(dst));
+            x64.u8(0xC7);
+            x64.modrm(3, 0, dst & 7);
+            x64.u32(imm);
+        } else {
+            x64.rex(1, 0, 0, rex_reg(dst));
+            x64.u8(0xB8 + (dst & 7));
+            x64.u64(imm);
+        }
+    }
+
+    export fn mov_rm(int width, int dst, int base, int disp) {
+        
+        int opcode = 0x8B;
+        if (width == 8) { opcode = 0x8A; }
+        x64.check_width(width);
+        if (width == 8) { x64.check_byte_reg(dst); } else { x64.check_gpr(dst); }
+        x64.check_gpr(base);
+        int w = 0;
+        if (width == 64) { w = 1; }
+        int rex = 0;
+        if (width == 64) { rex = 1; }
+        if (x64.requires_rex_byte(base) != 0) { rex = 1; }
+        if (x64.requires_rex_byte(dst) != 0) { rex = 1; }
+        if (width == 16) { x64.operand_size(); }
+        if (rex != 0) { x64.rex_mem(w, rex_reg(dst), 0, 0, 1, rex_reg(base)); }
+        x64.u8(opcode);
+        x64.mem_base(dst & 7, base, disp);
+    }
+
+    export fn mov_mr(int width, int base, int disp, int src) {
+        
+        int opcode = 0x89;
+        if (width == 8) { opcode = 0x88; }
+        x64.check_width(width);
+        x64.check_gpr(base);
+        if (width == 8) { x64.check_byte_reg(src); } else { x64.check_gpr(src); }
+        int w = 0;
+        if (width == 64) { w = 1; }
+        int rex = 0;
+        if (width == 64) { rex = 1; }
+        if (x64.requires_rex_byte(base) != 0) { rex = 1; }
+        if (x64.requires_rex_byte(src) != 0) { rex = 1; }
+        if (width == 16) { x64.operand_size(); }
+        if (rex != 0) { x64.rex_mem(w, rex_reg(src), 0, 0, 1, rex_reg(base)); }
+        x64.u8(opcode);
+        x64.mem_base(src & 7, base, disp);
+    }
+
+    
+    export fn xor_rr(int width, int dst, int src) {
+        int opcode = 0x31;
+        if (width == 8) { opcode = 0x30; }
+        x64i.reg_reg(width, opcode, dst, src);
+    }
+
+    
+    export fn or_rr(int width, int dst, int src) {
+        int opcode = 0x09;
+        if (width == 8) { opcode = 0x08; }
+        x64i.reg_reg(width, opcode, dst, src);
+    }
+
+    
+    export fn and_rr(int width, int dst, int src) {
+        int opcode = 0x21;
+        if (width == 8) { opcode = 0x20; }
+        x64i.reg_reg(width, opcode, dst, src);
+    }
+
+    
+    export fn sub_rr(int width, int dst, int src) {
+        int opcode = 0x29;
+        if (width == 8) { opcode = 0x28; }
+        x64i.reg_reg(width, opcode, dst, src);
+    }
+
+    
+    export fn add_rr(int width, int dst, int src) {
+        int opcode = 0x01;
+        if (width == 8) { opcode = 0x00; }
+        x64i.reg_reg(width, opcode, dst, src);
+    }
+
+    
+    export fn cmp_rr(int width, int dst, int src) {
+        int opcode = 0x39;
+        if (width == 8) { opcode = 0x38; }
+        x64i.reg_reg(width, opcode, dst, src);
+    }
+
+    
+    export fn test_rr(int width, int dst, int src) {
+        int opcode = 0x85;
+        if (width == 8) { opcode = 0x84; }
+        x64i.reg_reg(width, opcode, dst, src);
+    }
+
+}

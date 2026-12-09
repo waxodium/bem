@@ -1,12 +1,3 @@
-/*
-
-    Common Linux x86_64 syscall numbers.  These are plain constants so they can
-    be used with the x86_64 mov helpers or emitted directly.
-
-    Usage:
-        include "stdlib/linux.bem";
-        std.SYS_write;
-*/
 as std {
     export const SYS_read           = 0;
     export const SYS_write          = 1;

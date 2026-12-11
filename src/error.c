@@ -40,6 +40,7 @@ void cli_usage(void) {
         "Compiler Commands:\n"
         "    build           Compile bem source code\n"
         "    token           Dump Lexer tokens from source code\n"
+        "    uncomment       Remove comments from BEM source (keeps TODO)\n"
         "\n"
         "General Commands:\n"
         "    version         Display version and exit\n"

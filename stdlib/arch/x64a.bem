@@ -1,152 +1,990 @@
 include "stdlib/arch/x64.bem";
+include "stdlib/arch/x64r.bem";
+include "stdlib/arch/x64o.bem";
 include "stdlib/arch/x64i.bem";
+include "stdlib/arch/x64c.bem";
 
 as x64a {
 
-    export fn syscall() { x64.u8(0x0F); x64.u8(0x05); }
-
-    fn rex_reg(int reg) {
-        if (reg >= 0 && reg <= 15) { return reg; }
-        return reg & 7;
+    fn require_width(int width, int a, int b) {
+        if (width != a && width != b) {
+            abort("x64a: unsupported operand width for this instruction");
+        }
     }
 
-    export fn nop() { x64.u8(0x90); }
+    fn require_not_byte(int width) {
+        if (width == 8) {
+            abort("x64a: this instruction does not support 8-bit operands");
+        }
+        x64.check_width(width);
+    }
+
+    
+    
+    
+
+    fn alu_rr(int op, int width, int dst, int src) {
+        int opcode = 0x00 + (op << 3);
+        if (width != 8) { opcode = opcode + 1; }
+        x64i.encode_rm(width, opcode, src, dst, 0);
+    }
+
+    fn alu_rm(int op, int width, int dst, int mem) {
+        int opcode = 0x02 + (op << 3);
+        if (width != 8) { opcode = opcode + 1; }
+        x64i.encode_rm(width, opcode, dst, mem, 1);
+    }
+
+    fn alu_mr(int op, int width, int mem, int src) {
+        int opcode = 0x00 + (op << 3);
+        if (width != 8) { opcode = opcode + 1; }
+        x64i.encode_rm(width, opcode, src, mem, 1);
+    }
+
+    fn alu_mi(int op, int width, int rm, int is_mem, int imm) {
+        x64.check_width(width);
+        if (width == 8) {
+            x64i.check_imm(8, imm);
+            x64i.encode_rm_imm(8, 0x80, op, rm, is_mem, imm, 8);
+            return;
+        }
+        if (imm >= -128 && imm <= 127) {
+            x64i.encode_rm_imm(width, 0x83, op, rm, is_mem, imm, 8);
+            return;
+        }
+        if (width == 16) {
+            x64i.check_imm(16, imm);
+            x64i.encode_rm_imm(16, 0x81, op, rm, is_mem, imm, 16);
+            return;
+        }
+        if (width == 32) {
+            x64i.check_imm(32, imm);
+            x64i.encode_rm_imm(32, 0x81, op, rm, is_mem, imm, 32);
+            return;
+        }
+        x64i.check_simm32(imm);
+        x64i.encode_rm_imm(64, 0x81, op, rm, is_mem, imm, 32);
+    }
+
+    fn alu_ri(int op, int width, int dst, int imm) {
+        x64r.check_gpr(width, dst);
+        alu_mi(op, width, dst, 0, imm);
+    }
+
+    
+    
+    fn group3(int ext, int width, int rm, int is_mem) {
+        int opcode = 0xF6;
+        if (width != 8) { opcode = 0xF7; }
+        x64i.encode_rm_ext(width, opcode, ext, rm, is_mem);
+    }
+
+    
+    fn group4(int ext, int width, int rm, int is_mem) {
+        int opcode = 0xFE;
+        if (width != 8) { opcode = 0xFF; }
+        x64i.encode_rm_ext(width, opcode, ext, rm, is_mem);
+    }
+
+    
+    
+    fn shift1(int ext, int width, int rm, int is_mem) {
+        int opcode = 0xD0;
+        if (width != 8) { opcode = 0xD1; }
+        x64i.encode_rm_ext(width, opcode, ext, rm, is_mem);
+    }
+
+    fn shift_cl(int ext, int width, int rm, int is_mem) {
+        int opcode = 0xD2;
+        if (width != 8) { opcode = 0xD3; }
+        x64i.encode_rm_ext(width, opcode, ext, rm, is_mem);
+    }
+
+    fn shift_imm(int ext, int width, int rm, int is_mem, int imm) {
+        x64i.check_u8(imm);
+        int opcode = 0xC0;
+        if (width != 8) { opcode = 0xC1; }
+        x64i.encode_rm_imm(width, opcode, ext, rm, is_mem, imm, 8);
+    }
+
+    
+    fn bit_reg(int opcode2, int width, int dst, int src) {
+        require_not_byte(width);
+        x64i.encode_rm0f(width, opcode2, src, dst, 0);
+    }
+
+    fn bit_mem(int opcode2, int width, int mem, int src) {
+        require_not_byte(width);
+        x64i.encode_rm0f(width, opcode2, src, mem, 1);
+    }
+
+    fn bit_imm(int ext, int width, int dst, int is_mem, int imm) {
+        require_not_byte(width);
+        x64i.encode_rm_ext0f_imm8(width, 0xBA, ext, dst, is_mem, imm);
+    }
+
+    
+    
+    
 
     
     export fn mov_rr(int width, int dst, int src) {
         int opcode = 0x89;
         if (width == 8) { opcode = 0x88; }
-        x64i.reg_reg(width, opcode, dst, src);
+        x64i.encode_rm(width, opcode, src, dst, 0);
     }
 
+    
+    
     export fn mov_ri(int width, int dst, int imm) {
+        x64.check_width(width);
         if (width == 8) {
-            x64.check_byte_reg(dst);
-            if (imm < -128 || imm > 255) { abort("x64a: immediate does not fit in 8 bits"); }
-            int rex = x64.requires_rex_byte(dst);
-            if (rex != 0) { x64.rex(0, 0, 0, rex_reg(dst)); }
-            x64.u8(0xB0 + (dst & 7));
+            x64r.check_gpr(8, dst);
+            x64i.check_imm(8, imm);
+            if (x64.requires_rex_byte(dst) != 0) {
+                x64.rex(0, 0, 0, x64r.ext(dst));
+            }
+            x64.u8(0xB0 + x64r.base(dst));
             x64.u8(imm & 0xFF);
             return;
         }
         if (width == 16) {
-            x64.check_gpr(dst);
-            if (imm < -32768 || imm > 65535) { abort("x64a: immediate does not fit in 16 bits"); }
-            int rex = x64.requires_rex_byte(dst);
+            x64r.check_gpr(16, dst);
+            x64i.check_imm(16, imm);
             x64.operand_size();
-            if (rex != 0) { x64.rex(0, 0, 0, rex_reg(dst)); }
-            x64.u8(0xB8 + (dst & 7));
+            if (x64r.ext(dst) != 0) { x64.rex(0, 0, 0, dst); }
+            x64.u8(0xB8 + x64r.base(dst));
             x64.u16(imm);
             return;
         }
         if (width == 32) {
-            x64.check_gpr(dst);
-            if (imm < -2147483648 || imm > 4294967295) { abort("x64a: immediate does not fit in 32 bits"); }
-            int rex = x64.requires_rex_byte(dst);
-            if (rex != 0) { x64.rex(0, 0, 0, rex_reg(dst)); }
-            x64.u8(0xB8 + (dst & 7));
+            x64r.check_gpr(32, dst);
+            x64i.check_imm(32, imm);
+            if (x64r.ext(dst) != 0) { x64.rex(0, 0, 0, dst); }
+            x64.u8(0xB8 + x64r.base(dst));
             x64.u32(imm);
             return;
         }
-        
-        x64.check_gpr(dst);
+        x64r.check_gpr(64, dst);
         if (imm >= -2147483648 && imm <= 2147483647) {
-            x64.rex(1, 0, 0, rex_reg(dst));
+            x64.rex(1, 0, 0, dst);
             x64.u8(0xC7);
-            x64.modrm(3, 0, dst & 7);
+            x64.modrm(3, 0, x64r.base(dst));
             x64.u32(imm);
-        } else {
-            x64.rex(1, 0, 0, rex_reg(dst));
-            x64.u8(0xB8 + (dst & 7));
-            x64.u64(imm);
+            return;
         }
+        x64.rex(1, 0, 0, dst);
+        x64.u8(0xB8 + x64r.base(dst));
+        x64.u64(imm);
     }
 
-    export fn mov_rm(int width, int dst, int base, int disp) {
-        
+    
+    export fn movabs_ri(int width, int dst, int imm) {
+        x64r.check_gpr(width, dst);
+        if (width == 8) {
+            x64i.check_imm(8, imm);
+            if (x64.requires_rex_byte(dst) != 0) {
+                x64.rex(0, 0, 0, x64r.ext(dst));
+            }
+            x64.u8(0xB0 + x64r.base(dst));
+            x64.u8(imm & 0xFF);
+            return;
+        }
+        if (width == 16) {
+            x64i.check_imm(16, imm);
+            x64.operand_size();
+            if (x64r.ext(dst) != 0) { x64.rex(0, 0, 0, dst); }
+            x64.u8(0xB8 + x64r.base(dst));
+            x64.u16(imm);
+            return;
+        }
+        if (width == 32) {
+            x64i.check_imm(32, imm);
+            if (x64r.ext(dst) != 0) { x64.rex(0, 0, 0, dst); }
+            x64.u8(0xB8 + x64r.base(dst));
+            x64.u32(imm);
+            return;
+        }
+        x64.rex(1, 0, 0, dst);
+        x64.u8(0xB8 + x64r.base(dst));
+        x64.u64(imm);
+    }
+
+    
+    export fn mov_rm(int width, int dst, int mem) {
         int opcode = 0x8B;
         if (width == 8) { opcode = 0x8A; }
-        x64.check_width(width);
-        if (width == 8) { x64.check_byte_reg(dst); } else { x64.check_gpr(dst); }
-        x64.check_gpr(base);
-        int w = 0;
-        if (width == 64) { w = 1; }
-        int rex = 0;
-        if (width == 64) { rex = 1; }
-        if (x64.requires_rex_byte(base) != 0) { rex = 1; }
-        if (x64.requires_rex_byte(dst) != 0) { rex = 1; }
-        if (width == 16) { x64.operand_size(); }
-        if (rex != 0) { x64.rex_mem(w, rex_reg(dst), 0, 0, 1, rex_reg(base)); }
-        x64.u8(opcode);
-        x64.mem_base(dst & 7, base, disp);
+        x64i.encode_rm(width, opcode, dst, mem, 1);
     }
 
-    export fn mov_mr(int width, int base, int disp, int src) {
-        
+    
+    export fn mov_mr(int width, int mem, int src) {
         int opcode = 0x89;
         if (width == 8) { opcode = 0x88; }
+        x64i.encode_rm(width, opcode, src, mem, 1);
+    }
+
+    
+    export fn mov_mi(int width, int mem, int imm) {
         x64.check_width(width);
-        x64.check_gpr(base);
-        if (width == 8) { x64.check_byte_reg(src); } else { x64.check_gpr(src); }
+        if (width == 8) {
+            x64i.check_imm(8, imm);
+            x64i.encode_rm_imm(8, 0xC6, 0, mem, 1, imm, 8);
+            return;
+        }
+        if (width == 16) {
+            x64i.check_imm(16, imm);
+            x64i.encode_rm_imm(16, 0xC7, 0, mem, 1, imm, 16);
+            return;
+        }
+        if (width == 32) {
+            x64i.check_imm(32, imm);
+            x64i.encode_rm_imm(32, 0xC7, 0, mem, 1, imm, 32);
+            return;
+        }
+        x64i.check_simm32(imm);
+        x64i.encode_rm_imm(64, 0xC7, 0, mem, 1, imm, 32);
+    }
+
+    
+    export fn mov_rm_base(int width, int dst, int base, int disp) {
+        mov_rm(width, dst, x64o.mem_disp(base, disp));
+    }
+
+    export fn mov_mr_base(int width, int base, int disp, int src) {
+        mov_mr(width, x64o.mem_disp(base, disp), src);
+    }
+
+    
+    export fn movzx_rr(int dwidth, int dst, int swidth, int src) {
+        int opcode2 = 0xB6;
+        if (swidth == 16) {
+            opcode2 = 0xB7;
+        } else if (swidth != 8) {
+            abort("x64a: MOVZX source width must be 8 or 16");
+        }
+        x64i.encode_rm_srcbyte(dwidth, opcode2, dst, src, 0, swidth == 8);
+    }
+
+    export fn movzx_rm(int dwidth, int dst, int swidth, int mem) {
+        int opcode2 = 0xB6;
+        if (swidth == 16) {
+            opcode2 = 0xB7;
+        } else if (swidth != 8) {
+            abort("x64a: MOVZX source width must be 8 or 16");
+        }
+        x64i.encode_rm_srcbyte(dwidth, opcode2, dst, mem, 1, swidth == 8);
+    }
+
+    
+    export fn movsx_rr(int dwidth, int dst, int swidth, int src) {
+        int opcode2 = 0xBE;
+        if (swidth == 16) {
+            opcode2 = 0xBF;
+        } else if (swidth != 8) {
+            abort("x64a: MOVSX source width must be 8 or 16");
+        }
+        x64i.encode_rm_srcbyte(dwidth, opcode2, dst, src, 0, swidth == 8);
+    }
+
+    export fn movsx_rm(int dwidth, int dst, int swidth, int mem) {
+        int opcode2 = 0xBE;
+        if (swidth == 16) {
+            opcode2 = 0xBF;
+        } else if (swidth != 8) {
+            abort("x64a: MOVSX source width must be 8 or 16");
+        }
+        x64i.encode_rm_srcbyte(dwidth, opcode2, dst, mem, 1, swidth == 8);
+    }
+
+    
+    export fn movsxd_rr(int dst, int src) {
+        x64i.encode_rm(64, 0x63, dst, src, 0);
+    }
+
+    export fn movsxd_rm(int dst, int mem) {
+        x64i.encode_rm(64, 0x63, dst, mem, 1);
+    }
+
+    
+    export fn lea_r(int width, int dst, int mem) {
+        require_not_byte(width);
+        x64i.encode_rm(width, 0x8D, dst, mem, 1);
+    }
+
+    
+    export fn xchg_rr(int width, int a, int b) {
+        int opcode = 0x87;
+        if (width == 8) { opcode = 0x86; }
+        x64i.encode_rm(width, opcode, b, a, 0);
+    }
+
+    export fn xchg_mr(int width, int mem, int reg) {
+        int opcode = 0x87;
+        if (width == 8) { opcode = 0x86; }
+        x64i.encode_rm(width, opcode, reg, mem, 1);
+    }
+
+    
+    export fn bswap_r(int width, int reg) {
+        if (width != 32 && width != 64) {
+            abort("x64a: BSWAP supports 32- and 64-bit registers only");
+        }
+        x64r.check_gpr(width, reg);
         int w = 0;
         if (width == 64) { w = 1; }
-        int rex = 0;
-        if (width == 64) { rex = 1; }
-        if (x64.requires_rex_byte(base) != 0) { rex = 1; }
-        if (x64.requires_rex_byte(src) != 0) { rex = 1; }
-        if (width == 16) { x64.operand_size(); }
-        if (rex != 0) { x64.rex_mem(w, rex_reg(src), 0, 0, 1, rex_reg(base)); }
-        x64.u8(opcode);
-        x64.mem_base(src & 7, base, disp);
+        if (w != 0 || x64r.ext(reg) != 0) {
+            x64.rex(w, 0, 0, reg);
+        }
+        x64.u8(0x0F);
+        x64.u8(0xC8 + x64r.base(reg));
     }
 
     
-    export fn xor_rr(int width, int dst, int src) {
-        int opcode = 0x31;
-        if (width == 8) { opcode = 0x30; }
-        x64i.reg_reg(width, opcode, dst, src);
+    export fn xadd_rr(int width, int dst, int src) {
+        int opcode2 = 0xC1;
+        if (width == 8) { opcode2 = 0xC0; }
+        x64i.encode_rm0f(width, opcode2, src, dst, 0);
+    }
+
+    export fn xadd_mr(int width, int mem, int src) {
+        int opcode2 = 0xC1;
+        if (width == 8) { opcode2 = 0xC0; }
+        x64i.encode_rm0f(width, opcode2, src, mem, 1);
     }
 
     
-    export fn or_rr(int width, int dst, int src) {
-        int opcode = 0x09;
-        if (width == 8) { opcode = 0x08; }
-        x64i.reg_reg(width, opcode, dst, src);
+    export fn cmpxchg_rr(int width, int dst, int src) {
+        int opcode2 = 0xB1;
+        if (width == 8) { opcode2 = 0xB0; }
+        x64i.encode_rm0f(width, opcode2, src, dst, 0);
+    }
+
+    export fn cmpxchg_mr(int width, int mem, int src) {
+        int opcode2 = 0xB1;
+        if (width == 8) { opcode2 = 0xB0; }
+        x64i.encode_rm0f(width, opcode2, src, mem, 1);
     }
 
     
-    export fn and_rr(int width, int dst, int src) {
-        int opcode = 0x21;
-        if (width == 8) { opcode = 0x20; }
-        x64i.reg_reg(width, opcode, dst, src);
+    
+    
+
+    export fn add_rr(int width, int dst, int src) { alu_rr(x64.ALU_ADD, width, dst, src); }
+    export fn add_rm(int width, int dst, int mem) { alu_rm(x64.ALU_ADD, width, dst, mem); }
+    export fn add_mr(int width, int mem, int src) { alu_mr(x64.ALU_ADD, width, mem, src); }
+    export fn add_ri(int width, int dst, int imm) { alu_ri(x64.ALU_ADD, width, dst, imm); }
+    export fn add_mi(int width, int mem, int imm) { alu_mi(x64.ALU_ADD, width, mem, 1, imm); }
+
+    export fn adc_rr(int width, int dst, int src) { alu_rr(x64.ALU_ADC, width, dst, src); }
+    export fn adc_rm(int width, int dst, int mem) { alu_rm(x64.ALU_ADC, width, dst, mem); }
+    export fn adc_mr(int width, int mem, int src) { alu_mr(x64.ALU_ADC, width, mem, src); }
+    export fn adc_ri(int width, int dst, int imm) { alu_ri(x64.ALU_ADC, width, dst, imm); }
+    export fn adc_mi(int width, int mem, int imm) { alu_mi(x64.ALU_ADC, width, mem, 1, imm); }
+
+    export fn sub_rr(int width, int dst, int src) { alu_rr(x64.ALU_SUB, width, dst, src); }
+    export fn sub_rm(int width, int dst, int mem) { alu_rm(x64.ALU_SUB, width, dst, mem); }
+    export fn sub_mr(int width, int mem, int src) { alu_mr(x64.ALU_SUB, width, mem, src); }
+    export fn sub_ri(int width, int dst, int imm) { alu_ri(x64.ALU_SUB, width, dst, imm); }
+    export fn sub_mi(int width, int mem, int imm) { alu_mi(x64.ALU_SUB, width, mem, 1, imm); }
+
+    export fn sbb_rr(int width, int dst, int src) { alu_rr(x64.ALU_SBB, width, dst, src); }
+    export fn sbb_rm(int width, int dst, int mem) { alu_rm(x64.ALU_SBB, width, dst, mem); }
+    export fn sbb_mr(int width, int mem, int src) { alu_mr(x64.ALU_SBB, width, mem, src); }
+    export fn sbb_ri(int width, int dst, int imm) { alu_ri(x64.ALU_SBB, width, dst, imm); }
+    export fn sbb_mi(int width, int mem, int imm) { alu_mi(x64.ALU_SBB, width, mem, 1, imm); }
+
+    export fn inc_r(int width, int reg) { group4(0, width, reg, 0); }
+    export fn inc_m(int width, int mem) { group4(0, width, mem, 1); }
+    export fn dec_r(int width, int reg) { group4(1, width, reg, 0); }
+    export fn dec_m(int width, int mem) { group4(1, width, mem, 1); }
+
+    export fn neg_r(int width, int reg) { group3(3, width, reg, 0); }
+    export fn neg_m(int width, int mem) { group3(3, width, mem, 1); }
+
+    
+    export fn mul_r(int width, int reg) { group3(4, width, reg, 0); }
+    export fn mul_m(int width, int mem) { group3(4, width, mem, 1); }
+
+    
+    export fn imul_r(int width, int reg) { group3(5, width, reg, 0); }
+    export fn imul_m(int width, int mem) { group3(5, width, mem, 1); }
+
+    
+    export fn imul_rr(int width, int dst, int src) {
+        require_not_byte(width);
+        x64i.encode_rm0f(width, 0xAF, dst, src, 0);
+    }
+
+    export fn imul_rm(int width, int dst, int mem) {
+        require_not_byte(width);
+        x64i.encode_rm0f(width, 0xAF, dst, mem, 1);
     }
 
     
-    export fn sub_rr(int width, int dst, int src) {
-        int opcode = 0x29;
-        if (width == 8) { opcode = 0x28; }
-        x64i.reg_reg(width, opcode, dst, src);
+    export fn imul_ri(int width, int dst, int src, int imm) {
+        require_not_byte(width);
+        x64r.check_gpr(width, dst);
+        if (imm >= -128 && imm <= 127) {
+            x64i.encode_rm_reg_imm(width, 0x6B, dst, src, 0, imm, 8);
+            return;
+        }
+        if (width == 16) {
+            x64i.check_imm(16, imm);
+            x64i.encode_rm_reg_imm(16, 0x69, dst, src, 0, imm, 16);
+            return;
+        }
+        if (width == 32) {
+            x64i.check_imm(32, imm);
+            x64i.encode_rm_reg_imm(32, 0x69, dst, src, 0, imm, 32);
+            return;
+        }
+        x64i.check_simm32(imm);
+        x64i.encode_rm_reg_imm(64, 0x69, dst, src, 0, imm, 32);
     }
 
     
-    export fn add_rr(int width, int dst, int src) {
-        int opcode = 0x01;
-        if (width == 8) { opcode = 0x00; }
-        x64i.reg_reg(width, opcode, dst, src);
-    }
+    export fn div_r(int width, int reg) { group3(6, width, reg, 0); }
+    export fn div_m(int width, int mem) { group3(6, width, mem, 1); }
 
     
-    export fn cmp_rr(int width, int dst, int src) {
-        int opcode = 0x39;
-        if (width == 8) { opcode = 0x38; }
-        x64i.reg_reg(width, opcode, dst, src);
-    }
+    export fn idiv_r(int width, int reg) { group3(7, width, reg, 0); }
+    export fn idiv_m(int width, int mem) { group3(7, width, mem, 1); }
+
+    
+    
+    
+
+    export fn and_rr(int width, int dst, int src) { alu_rr(x64.ALU_AND, width, dst, src); }
+    export fn and_rm(int width, int dst, int mem) { alu_rm(x64.ALU_AND, width, dst, mem); }
+    export fn and_mr(int width, int mem, int src) { alu_mr(x64.ALU_AND, width, mem, src); }
+    export fn and_ri(int width, int dst, int imm) { alu_ri(x64.ALU_AND, width, dst, imm); }
+    export fn and_mi(int width, int mem, int imm) { alu_mi(x64.ALU_AND, width, mem, 1, imm); }
+
+    export fn or_rr(int width, int dst, int src) { alu_rr(x64.ALU_OR, width, dst, src); }
+    export fn or_rm(int width, int dst, int mem) { alu_rm(x64.ALU_OR, width, dst, mem); }
+    export fn or_mr(int width, int mem, int src) { alu_mr(x64.ALU_OR, width, mem, src); }
+    export fn or_ri(int width, int dst, int imm) { alu_ri(x64.ALU_OR, width, dst, imm); }
+    export fn or_mi(int width, int mem, int imm) { alu_mi(x64.ALU_OR, width, mem, 1, imm); }
+
+    export fn xor_rr(int width, int dst, int src) { alu_rr(x64.ALU_XOR, width, dst, src); }
+    export fn xor_rm(int width, int dst, int mem) { alu_rm(x64.ALU_XOR, width, dst, mem); }
+    export fn xor_mr(int width, int mem, int src) { alu_mr(x64.ALU_XOR, width, mem, src); }
+    export fn xor_ri(int width, int dst, int imm) { alu_ri(x64.ALU_XOR, width, dst, imm); }
+    export fn xor_mi(int width, int mem, int imm) { alu_mi(x64.ALU_XOR, width, mem, 1, imm); }
+
+    export fn not_r(int width, int reg) { group3(2, width, reg, 0); }
+    export fn not_m(int width, int mem) { group3(2, width, mem, 1); }
 
     
     export fn test_rr(int width, int dst, int src) {
         int opcode = 0x85;
         if (width == 8) { opcode = 0x84; }
-        x64i.reg_reg(width, opcode, dst, src);
+        x64i.encode_rm(width, opcode, src, dst, 0);
     }
 
+    export fn test_rm(int width, int reg, int mem) {
+        int opcode = 0x85;
+        if (width == 8) { opcode = 0x84; }
+        x64i.encode_rm(width, opcode, reg, mem, 1);
+    }
+
+    export fn test_mr(int width, int mem, int reg) {
+        test_rm(width, reg, mem);
+    }
+
+    export fn test_ri(int width, int reg, int imm) {
+        x64.check_width(width);
+        x64r.check_gpr(width, reg);
+        test_mi_impl(width, reg, 0, imm);
+    }
+
+    export fn test_mi(int width, int mem, int imm) {
+        test_mi_impl(width, mem, 1, imm);
+    }
+
+    fn test_mi_impl(int width, int rm, int is_mem, int imm) {
+        x64.check_width(width);
+        if (width == 8) {
+            x64i.check_imm(8, imm);
+            x64i.encode_rm_imm(8, 0xF6, 0, rm, is_mem, imm, 8);
+            return;
+        }
+        if (width == 16) {
+            x64i.check_imm(16, imm);
+            x64i.encode_rm_imm(16, 0xF7, 0, rm, is_mem, imm, 16);
+            return;
+        }
+        if (width == 32) {
+            x64i.check_imm(32, imm);
+            x64i.encode_rm_imm(32, 0xF7, 0, rm, is_mem, imm, 32);
+            return;
+        }
+        x64i.check_simm32(imm);
+        x64i.encode_rm_imm(64, 0xF7, 0, rm, is_mem, imm, 32);
+    }
+
+    
+    
+    
+
+    export fn rol_r(int width, int reg) { shift1(0, width, reg, 0); }
+    export fn rol_m(int width, int mem) { shift1(0, width, mem, 1); }
+    export fn rol_ri(int width, int reg, int imm) { shift_imm(0, width, reg, 0, imm); }
+    export fn rol_mi(int width, int mem, int imm) { shift_imm(0, width, mem, 1, imm); }
+    export fn rol_cl(int width, int reg) { shift_cl(0, width, reg, 0); }
+    export fn rol_mcl(int width, int mem) { shift_cl(0, width, mem, 1); }
+
+    export fn ror_r(int width, int reg) { shift1(1, width, reg, 0); }
+    export fn ror_m(int width, int mem) { shift1(1, width, mem, 1); }
+    export fn ror_ri(int width, int reg, int imm) { shift_imm(1, width, reg, 0, imm); }
+    export fn ror_mi(int width, int mem, int imm) { shift_imm(1, width, mem, 1, imm); }
+    export fn ror_cl(int width, int reg) { shift_cl(1, width, reg, 0); }
+    export fn ror_mcl(int width, int mem) { shift_cl(1, width, mem, 1); }
+
+    export fn rcl_r(int width, int reg) { shift1(2, width, reg, 0); }
+    export fn rcl_m(int width, int mem) { shift1(2, width, mem, 1); }
+    export fn rcl_ri(int width, int reg, int imm) { shift_imm(2, width, reg, 0, imm); }
+    export fn rcl_mi(int width, int mem, int imm) { shift_imm(2, width, mem, 1, imm); }
+    export fn rcl_cl(int width, int reg) { shift_cl(2, width, reg, 0); }
+    export fn rcl_mcl(int width, int mem) { shift_cl(2, width, mem, 1); }
+
+    export fn rcr_r(int width, int reg) { shift1(3, width, reg, 0); }
+    export fn rcr_m(int width, int mem) { shift1(3, width, mem, 1); }
+    export fn rcr_ri(int width, int reg, int imm) { shift_imm(3, width, reg, 0, imm); }
+    export fn rcr_mi(int width, int mem, int imm) { shift_imm(3, width, mem, 1, imm); }
+    export fn rcr_cl(int width, int reg) { shift_cl(3, width, reg, 0); }
+    export fn rcr_mcl(int width, int mem) { shift_cl(3, width, mem, 1); }
+
+    
+    export fn shl_r(int width, int reg) { shift1(4, width, reg, 0); }
+    export fn shl_m(int width, int mem) { shift1(4, width, mem, 1); }
+    export fn shl_ri(int width, int reg, int imm) { shift_imm(4, width, reg, 0, imm); }
+    export fn shl_mi(int width, int mem, int imm) { shift_imm(4, width, mem, 1, imm); }
+    export fn shl_cl(int width, int reg) { shift_cl(4, width, reg, 0); }
+    export fn shl_mcl(int width, int mem) { shift_cl(4, width, mem, 1); }
+
+    export fn sal_r(int width, int reg) { shift1(4, width, reg, 0); }
+    export fn sal_m(int width, int mem) { shift1(4, width, mem, 1); }
+    export fn sal_ri(int width, int reg, int imm) { shift_imm(4, width, reg, 0, imm); }
+    export fn sal_mi(int width, int mem, int imm) { shift_imm(4, width, mem, 1, imm); }
+    export fn sal_cl(int width, int reg) { shift_cl(4, width, reg, 0); }
+    export fn sal_mcl(int width, int mem) { shift_cl(4, width, mem, 1); }
+
+    export fn shr_r(int width, int reg) { shift1(5, width, reg, 0); }
+    export fn shr_m(int width, int mem) { shift1(5, width, mem, 1); }
+    export fn shr_ri(int width, int reg, int imm) { shift_imm(5, width, reg, 0, imm); }
+    export fn shr_mi(int width, int mem, int imm) { shift_imm(5, width, mem, 1, imm); }
+    export fn shr_cl(int width, int reg) { shift_cl(5, width, reg, 0); }
+    export fn shr_mcl(int width, int mem) { shift_cl(5, width, mem, 1); }
+
+    export fn sar_r(int width, int reg) { shift1(7, width, reg, 0); }
+    export fn sar_m(int width, int mem) { shift1(7, width, mem, 1); }
+    export fn sar_ri(int width, int reg, int imm) { shift_imm(7, width, reg, 0, imm); }
+    export fn sar_mi(int width, int mem, int imm) { shift_imm(7, width, mem, 1, imm); }
+    export fn sar_cl(int width, int reg) { shift_cl(7, width, reg, 0); }
+    export fn sar_mcl(int width, int mem) { shift_cl(7, width, mem, 1); }
+
+    
+    export fn shld_ri(int width, int dst, int src, int imm) {
+        require_not_byte(width);
+        x64i.encode_rm0f_imm8(width, 0xA4, src, dst, 0, imm);
+    }
+
+    export fn shld_mi(int width, int mem, int src, int imm) {
+        require_not_byte(width);
+        x64i.encode_rm0f_imm8(width, 0xA4, src, mem, 1, imm);
+    }
+
+    export fn shld_cl(int width, int dst, int src) {
+        require_not_byte(width);
+        x64i.encode_rm0f(width, 0xA5, src, dst, 0);
+    }
+
+    export fn shld_mcl(int width, int mem, int src) {
+        require_not_byte(width);
+        x64i.encode_rm0f(width, 0xA5, src, mem, 1);
+    }
+
+    
+    export fn shrd_ri(int width, int dst, int src, int imm) {
+        require_not_byte(width);
+        x64i.encode_rm0f_imm8(width, 0xAC, src, dst, 0, imm);
+    }
+
+    export fn shrd_mi(int width, int mem, int src, int imm) {
+        require_not_byte(width);
+        x64i.encode_rm0f_imm8(width, 0xAC, src, mem, 1, imm);
+    }
+
+    export fn shrd_cl(int width, int dst, int src) {
+        require_not_byte(width);
+        x64i.encode_rm0f(width, 0xAD, src, dst, 0);
+    }
+
+    export fn shrd_mcl(int width, int mem, int src) {
+        require_not_byte(width);
+        x64i.encode_rm0f(width, 0xAD, src, mem, 1);
+    }
+
+    
+    
+    
+
+    export fn bt_rr(int width, int dst, int src) { bit_reg(0xA3, width, dst, src); }
+    export fn bt_mr(int width, int mem, int src) { bit_mem(0xA3, width, mem, src); }
+    export fn bt_ri(int width, int dst, int imm) { bit_imm(4, width, dst, 0, imm); }
+    export fn bt_mi(int width, int mem, int imm) { bit_imm(4, width, mem, 1, imm); }
+
+    export fn bts_rr(int width, int dst, int src) { bit_reg(0xAB, width, dst, src); }
+    export fn bts_mr(int width, int mem, int src) { bit_mem(0xAB, width, mem, src); }
+    export fn bts_ri(int width, int dst, int imm) { bit_imm(5, width, dst, 0, imm); }
+    export fn bts_mi(int width, int mem, int imm) { bit_imm(5, width, mem, 1, imm); }
+
+    export fn btr_rr(int width, int dst, int src) { bit_reg(0xB3, width, dst, src); }
+    export fn btr_mr(int width, int mem, int src) { bit_mem(0xB3, width, mem, src); }
+    export fn btr_ri(int width, int dst, int imm) { bit_imm(6, width, dst, 0, imm); }
+    export fn btr_mi(int width, int mem, int imm) { bit_imm(6, width, mem, 1, imm); }
+
+    export fn btc_rr(int width, int dst, int src) { bit_reg(0xBB, width, dst, src); }
+    export fn btc_mr(int width, int mem, int src) { bit_mem(0xBB, width, mem, src); }
+    export fn btc_ri(int width, int dst, int imm) { bit_imm(7, width, dst, 0, imm); }
+    export fn btc_mi(int width, int mem, int imm) { bit_imm(7, width, mem, 1, imm); }
+
+    export fn bsf_rr(int width, int dst, int src) {
+        require_not_byte(width);
+        x64i.encode_rm0f(width, 0xBC, dst, src, 0);
+    }
+
+    export fn bsf_rm(int width, int dst, int mem) {
+        require_not_byte(width);
+        x64i.encode_rm0f(width, 0xBC, dst, mem, 1);
+    }
+
+    export fn bsr_rr(int width, int dst, int src) {
+        require_not_byte(width);
+        x64i.encode_rm0f(width, 0xBD, dst, src, 0);
+    }
+
+    export fn bsr_rm(int width, int dst, int mem) {
+        require_not_byte(width);
+        x64i.encode_rm0f(width, 0xBD, dst, mem, 1);
+    }
+
+    
+    
+    
+
+    export fn push_r(int width, int reg) {
+        require_width(width, 16, 64);
+        x64r.check_gpr(width, reg);
+        if (width == 16) { x64.operand_size(); }
+        if (x64r.ext(reg) != 0) { x64.rex(0, 0, 0, reg); }
+        x64.u8(0x50 + x64r.base(reg));
+    }
+
+    export fn pop_r(int width, int reg) {
+        require_width(width, 16, 64);
+        x64r.check_gpr(width, reg);
+        if (width == 16) { x64.operand_size(); }
+        if (x64r.ext(reg) != 0) { x64.rex(0, 0, 0, reg); }
+        x64.u8(0x58 + x64r.base(reg));
+    }
+
+    export fn push_m(int width, int mem) {
+        require_width(width, 16, 64);
+        if (width == 16) {
+            x64i.encode_rm_ext(16, 0xFF, 6, mem, 1);
+        } else {
+            x64i.encode_rm_ext_default64(0xFF, 6, mem, 1);
+        }
+    }
+
+    export fn pop_m(int width, int mem) {
+        require_width(width, 16, 64);
+        if (width == 16) {
+            x64i.encode_rm_ext(16, 0x8F, 0, mem, 1);
+        } else {
+            x64i.encode_rm_ext_default64(0x8F, 0, mem, 1);
+        }
+    }
+
+    
+    export fn push_imm(int imm) {
+        if (imm >= -128 && imm <= 127) {
+            x64.u8(0x6A);
+            x64.i8(imm);
+            return;
+        }
+        x64i.check_simm32(imm);
+        x64.u8(0x68);
+        x64.i32(imm);
+    }
+
+    
+    export fn push_imm16(int imm) {
+        x64i.check_imm(16, imm);
+        x64.operand_size();
+        x64.u8(0x68);
+        x64.u16(imm);
+    }
+
+    export fn pushfq() {
+        x64.u8(0x9C);
+    }
+
+    export fn popfq() {
+        x64.u8(0x9D);
+    }
+
+    export fn enter(int imm16, int imm8) {
+        x64i.check_imm(16, imm16);
+        x64i.check_u8(imm8);
+        x64.u8(0xC8);
+        x64.u16(imm16);
+        x64.u8(imm8);
+    }
+
+    export fn leave() {
+        x64.u8(0xC9);
+    }
+
+    
+    
+    
+
+    export fn jmp_rel(int disp) {
+        x64.check_disp32(disp);
+        x64.u8(0xE9);
+        x64.i32(disp);
+    }
+
+    export fn jmp_rel8(int disp) {
+        x64.check_disp8(disp);
+        x64.u8(0xEB);
+        x64.i8(disp);
+    }
+
+    export fn jmp_to(int target) {
+        int d = target - (tell() + 5);
+        x64.check_disp32(d);
+        x64.u8(0xE9);
+        x64.i32(d);
+    }
+
+    export fn jmp8_to(int target) {
+        int d = target - (tell() + 2);
+        x64.check_disp8(d);
+        x64.u8(0xEB);
+        x64.i8(d);
+    }
+
+    export fn jmp_r(int reg) {
+        x64r.check_gpr(64, reg);
+        if (x64r.ext(reg) != 0) { x64.rex(0, 0, 0, reg); }
+        x64.u8(0xFF);
+        x64.modrm(3, 4, x64r.base(reg));
+    }
+
+    export fn jmp_m(int mem) {
+        x64i.encode_rm_ext_default64(0xFF, 4, mem, 1);
+    }
+
+    export fn call_rel(int disp) {
+        x64.check_disp32(disp);
+        x64.u8(0xE8);
+        x64.i32(disp);
+    }
+
+    export fn call_to(int target) {
+        int d = target - (tell() + 5);
+        x64.check_disp32(d);
+        x64.u8(0xE8);
+        x64.i32(d);
+    }
+
+    export fn call_r(int reg) {
+        x64r.check_gpr(64, reg);
+        if (x64r.ext(reg) != 0) { x64.rex(0, 0, 0, reg); }
+        x64.u8(0xFF);
+        x64.modrm(3, 2, x64r.base(reg));
+    }
+
+    export fn call_m(int mem) {
+        x64i.encode_rm_ext_default64(0xFF, 2, mem, 1);
+    }
+
+    export fn ret() {
+        x64.u8(0xC3);
+    }
+
+    export fn ret_imm16(int imm) {
+        x64i.check_imm(16, imm);
+        x64.u8(0xC2);
+        x64.u16(imm);
+    }
+
+    export fn loop_rel(int disp) {
+        x64.check_disp8(disp);
+        x64.u8(0xE2);
+        x64.i8(disp);
+    }
+
+    export fn loope_rel(int disp) {
+        x64.check_disp8(disp);
+        x64.u8(0xE1);
+        x64.i8(disp);
+    }
+
+    export fn loopne_rel(int disp) {
+        x64.check_disp8(disp);
+        x64.u8(0xE0);
+        x64.i8(disp);
+    }
+
+    export fn jrcxz_rel(int disp) {
+        x64.check_disp8(disp);
+        x64.u8(0xE3);
+        x64.i8(disp);
+    }
+
+    export fn loop_to(int target) {
+        int d = target - (tell() + 2);
+        x64.check_disp8(d);
+        x64.u8(0xE2);
+        x64.i8(d);
+    }
+
+    export fn loope_to(int target) {
+        int d = target - (tell() + 2);
+        x64.check_disp8(d);
+        x64.u8(0xE1);
+        x64.i8(d);
+    }
+
+    export fn loopne_to(int target) {
+        int d = target - (tell() + 2);
+        x64.check_disp8(d);
+        x64.u8(0xE0);
+        x64.i8(d);
+    }
+
+    export fn jrcxz_to(int target) {
+        int d = target - (tell() + 2);
+        x64.check_disp8(d);
+        x64.u8(0xE3);
+        x64.i8(d);
+    }
+
+    
+    export fn jcc(int cc, int disp) { x64c.jcc_rel(cc, disp); }
+    export fn jcc8(int cc, int disp) { x64c.jcc_rel8(cc, disp); }
+    export fn jcc_to(int cc, int target) { x64c.jcc_rel_to(cc, target); }
+    export fn jcc8_to(int cc, int target) { x64c.jcc_rel8_to(cc, target); }
+
+    export fn cmov_rr(int width, int cc, int dst, int src) {
+        x64c.cmov_rr(width, cc, dst, src);
+    }
+
+    export fn cmov_rm(int width, int cc, int dst, int mem) {
+        x64c.cmov_rm(width, cc, dst, mem);
+    }
+
+    export fn setcc_r(int cc, int reg) { x64c.setcc_r(cc, reg); }
+    export fn setcc_m(int cc, int mem) { x64c.setcc_m(cc, mem); }
+
+    
+    
+    
+
+    export fn cmp_rr(int width, int dst, int src) { alu_rr(x64.ALU_CMP, width, dst, src); }
+    export fn cmp_rm(int width, int dst, int mem) { alu_rm(x64.ALU_CMP, width, dst, mem); }
+    export fn cmp_mr(int width, int mem, int src) { alu_mr(x64.ALU_CMP, width, mem, src); }
+    export fn cmp_ri(int width, int dst, int imm) { alu_ri(x64.ALU_CMP, width, dst, imm); }
+    export fn cmp_mi(int width, int mem, int imm) { alu_mi(x64.ALU_CMP, width, mem, 1, imm); }
+
+    
+    
+    
+
+    export fn syscall() {
+        x64.u8(0x0F);
+        x64.u8(0x05);
+    }
+
+    export fn cpuid() {
+        x64.u8(0x0F);
+        x64.u8(0xA2);
+    }
+
+    export fn rdtsc() {
+        x64.u8(0x0F);
+        x64.u8(0x31);
+    }
+
+    export fn rdtscp() {
+        x64.u8(0x0F);
+        x64.u8(0x01);
+        x64.u8(0xF9);
+    }
+
+    export fn int_imm(int imm) {
+        x64i.check_u8(imm);
+        x64.u8(0xCD);
+        x64.u8(imm);
+    }
+
+    export fn int3() {
+        x64.u8(0xCC);
+    }
+
+    export fn ud2() {
+        x64.u8(0x0F);
+        x64.u8(0x0B);
+    }
+
+    export fn pause() {
+        x64.u8(0xF3);
+        x64.u8(0x90);
+    }
+
+    export fn hlt() {
+        x64.u8(0xF4);
+    }
+
+    export fn clc() { x64.u8(0xF8); }
+    export fn stc() { x64.u8(0xF9); }
+    export fn cmc() { x64.u8(0xF5); }
+    export fn cld() { x64.u8(0xFC); }
+    export fn std() { x64.u8(0xFD); }
+
+    export fn nop() {
+        x64.u8(0x90);
+    }
+
+    
+    
+    
+
+    export fn lock() {
+        x64.lock();
+    }
+
+    export fn mfence() {
+        x64.u8(0x0F);
+        x64.u8(0xAE);
+        x64.u8(0xF0);
+    }
+
+    export fn lfence() {
+        x64.u8(0x0F);
+        x64.u8(0xAE);
+        x64.u8(0xE8);
+    }
+
+    export fn sfence() {
+        x64.u8(0x0F);
+        x64.u8(0xAE);
+        x64.u8(0xF8);
+    }
 }

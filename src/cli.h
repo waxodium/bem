@@ -3,6 +3,10 @@
 
 #include "bem.h"
 
+#include <dirent.h>
+#include <glob.h>
+#include <sys/stat.h>
+
 Value vint(int64_t i) {
     Value v;
     memset(&v, 0, sizeof v);
@@ -847,6 +851,185 @@ static void dump_tokens(const Lexer *lx) {
     }
 }
 
+static bool uncomment_is_ident_char(char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           (c >= '0' && c <= '9') || c == '_';
+}
+
+static bool uncomment_needs_separator(char prev, char next) {
+    if (prev == '\0' || next == '\0') return false;
+    if (uncomment_is_ident_char(prev) && uncomment_is_ident_char(next)) return true;
+    if (prev == '/' && (next == '/' || next == '*')) return true;
+
+    char pair[3] = { prev, next, '\0' };
+    for (size_t i = 0; i < NSYMS; i++) {
+        if (SYMS[i].len == 2 && memcmp(SYMS[i].text, pair, 2) == 0)
+            return true;
+    }
+
+    return false;
+}
+
+static void uncomment_append(char **buf, size_t *on, size_t *cap, char c) {
+    if (*on == *cap) {
+        *cap = xgrow_cap(*cap, 64);
+        *buf = xrealloc(*buf, *cap);
+    }
+
+    (*buf)[(*on)++] = c;
+}
+
+static int cmd_uncomment(const char *source) {
+    size_t n = 0;
+    char *src = NULL;
+    char *out = NULL;
+    size_t cap = 0;
+
+    ErrorCtx ctx;
+    ERROR_PUSH(ctx);
+    if (ERROR_TRY(ctx)) {
+        free(src);
+        free(out);
+        ERROR_POP(ctx);
+        return 1;
+    }
+
+    src = (char *)read_source_file(source, &n);
+    src[n] = '\0';
+    cap = xchecked_add(xchecked_add(n, n), 64);
+    out = xmalloc(cap);
+    size_t on = 0;
+    size_t i = 0;
+    while (i < n) {
+        unsigned char c = (unsigned char)src[i];
+
+        /* Preserve string and byte literals verbatim. */
+        if (c == '"') {
+            uncomment_append(&out, &on, &cap, src[i++]);
+            while (i < n) {
+                uncomment_append(&out, &on, &cap, src[i]);
+                if (src[i] == '\\' && i + 1 < n) {
+                    i++;
+                    uncomment_append(&out, &on, &cap, src[i]);
+                    i++;
+                    continue;
+                }
+
+                if (src[i] == '"') {
+                    i++;
+                    break;
+                }
+
+                i++;
+            }
+
+            continue;
+        }
+
+        /* Line comments: keep TODO comments, otherwise drop the comment
+           text but retain the terminating newline. */
+        if (c == '/' && i + 1 < n && src[i + 1] == '/') {
+            size_t j = i + 2;
+            while (j < n && (src[j] == ' ' || src[j] == '\t' || src[j] == '\r'))
+                j++;
+            bool keep = (j + 4 <= n && memcmp(src + j, "TODO", 4) == 0);
+            if (keep) {
+                while (i < n && src[i] != '\n')
+                    uncomment_append(&out, &on, &cap, src[i++]);
+            } else {
+                i += 2;
+                while (i < n && src[i] != '\n')
+                    i++;
+            }
+
+            continue;
+        }
+
+        /* Block comments. */
+        if (c == '/' && i + 1 < n && src[i + 1] == '*') {
+            size_t end = n;
+            for (size_t t = i + 2; t + 1 < n; t++) {
+                if (src[t] == '*' && src[t + 1] == '/') {
+                    end = t + 2;
+                    break;
+                }
+            }
+
+            size_t j = i + 2;
+            while (j < end && (src[j] == ' ' || src[j] == '\t' ||
+                               src[j] == '\r' || src[j] == '\n'))
+                j++;
+            bool keep = (j + 4 <= end && memcmp(src + j, "TODO", 4) == 0);
+
+            if (keep) {
+                while (i < end)
+                    uncomment_append(&out, &on, &cap, src[i++]);
+            } else {
+                /* Preserve newlines from the comment to keep line structure. */
+                bool had_nl = false;
+                for (size_t t = i; t < end; t++) {
+                    if (src[t] == '\n') {
+                        uncomment_append(&out, &on, &cap, '\n');
+                        had_nl = true;
+                    }
+                }
+
+                if (!had_nl) {
+                    char prev = (on > 0) ? out[on - 1] : '\0';
+                    size_t p = end;
+                    while (p < n && (src[p] == ' ' || src[p] == '\t' ||
+                                     src[p] == '\r' || src[p] == '\n'))
+                        p++;
+                    char next = (p < n) ? src[p] : '\0';
+                    bool ws_before = (on > 0 && (out[on - 1] == ' ' ||
+                                                out[on - 1] == '\t' ||
+                                                out[on - 1] == '\r' ||
+                                                out[on - 1] == '\n'));
+                    bool ws_after = (p > end);
+                    if (!ws_before && !ws_after &&
+                        uncomment_needs_separator(prev, next))
+                        uncomment_append(&out, &on, &cap, ' ');
+                }
+
+                i = end;
+            }
+
+            continue;
+        }
+
+        uncomment_append(&out, &on, &cap, src[i++]);
+    }
+
+    FILE *wf = fopen(source, "wb");
+    if (!wf) {
+        cli_error("cannot write '%s': %s", source, strerror(errno));
+        free(src);
+        free(out);
+        ERROR_POP(ctx);
+        return 1;
+    }
+
+    if (on > 0) {
+        if (fwrite(out, 1, on, wf) != on) {
+            fclose(wf);
+            cli_error("cannot write '%s': %s", source, strerror(errno));
+            free(src);
+            free(out);
+            ERROR_POP(ctx);
+            return 1;
+        }
+
+        fwrite(out, 1, on, stdout);
+    }
+    fflush(stdout);
+    fclose(wf);
+
+    free(src);
+    free(out);
+    ERROR_POP(ctx);
+    return 0;
+}
+
 static int cmd_token(const char *source) {
     Lexer lx;
     memset(&lx, 0, sizeof lx);
@@ -966,6 +1149,111 @@ static int cmd_build(const char *source) {
     return rc;
 }
 
+typedef struct {
+    char **v;
+    size_t n, cap;
+} PathList;
+
+static void path_list_add(PathList *pl, const char *path) {
+    if (pl->n == pl->cap) {
+        pl->cap = xgrow_cap(pl->cap, 16);
+        pl->v = xrealloc_array(pl->v, pl->cap, sizeof(*pl->v));
+    }
+
+    pl->v[pl->n++] = xstrndup(path, strlen(path));
+}
+
+static bool has_glob_meta(const char *s) {
+    for (const char *p = s; *p; p++)
+        if (*p == '*' || *p == '?' || *p == '[') return true;
+    return false;
+}
+
+static void collect_directory(PathList *pl, const char *dirpath) {
+    DIR *d = opendir(dirpath);
+    if (!d) {
+        cli_error("cannot open directory '%s': %s", dirpath, strerror(errno));
+        return;
+    }
+
+    struct dirent *ent;
+    while ((ent = readdir(d)) != NULL) {
+        if (ent->d_name[0] == '.') continue;
+
+        size_t dlen = strlen(dirpath);
+        size_t nlen = strlen(ent->d_name);
+        bool slash = dlen > 0 && dirpath[dlen - 1] != '/';
+        char *full = xmalloc(xchecked_add(xchecked_add(dlen, nlen), slash ? 2 : 1));
+        memcpy(full, dirpath, dlen);
+        if (slash) full[dlen++] = '/';
+        memcpy(full + dlen, ent->d_name, nlen + 1);
+
+        struct stat st;
+        if (stat(full, &st) != 0 || !S_ISREG(st.st_mode)) {
+            free(full);
+            continue;
+        }
+
+        if (nlen < 4 || strcmp(ent->d_name + nlen - 4, ".bem") != 0) {
+            free(full);
+            continue;
+        }
+
+        path_list_add(pl, full);
+        free(full);
+    }
+
+    closedir(d);
+}
+
+static void collect_argument(PathList *pl, const char *arg, bool *had_error) {
+    if (has_glob_meta(arg)) {
+        glob_t g;
+        memset(&g, 0, sizeof g);
+        int rc = glob(arg, 0, NULL, &g);
+        if (rc == GLOB_NOMATCH) {
+            cli_error("no matches for '%s'", arg);
+            *had_error = true;
+            globfree(&g);
+            return;
+        }
+
+        if (rc != 0) {
+            cli_error("glob failed for '%s'", arg);
+            *had_error = true;
+            globfree(&g);
+            return;
+        }
+
+        for (size_t i = 0; i < g.gl_pathc; i++) {
+            struct stat st;
+            if (stat(g.gl_pathv[i], &st) == 0 && S_ISDIR(st.st_mode))
+                collect_directory(pl, g.gl_pathv[i]);
+            else
+                path_list_add(pl, g.gl_pathv[i]);
+        }
+
+        globfree(&g);
+        return;
+    }
+
+    struct stat st;
+    if (stat(arg, &st) != 0) {
+        cli_error("cannot access '%s': %s", arg, strerror(errno));
+        *had_error = true;
+        return;
+    }
+
+    if (S_ISDIR(st.st_mode))
+        collect_directory(pl, arg);
+    else
+        path_list_add(pl, arg);
+}
+
+static int cmp_path(const void *a, const void *b) {
+    return strcmp(*(const char *const *)a, *(const char *const *)b);
+}
+
 static int bem_cli(int argc, char **argv) {
     if (argc < 2) {
         cli_usage();
@@ -984,23 +1272,49 @@ static int bem_cli(int argc, char **argv) {
     }
 
     bool build = !strcmp(command, "build");
-    if (!build && strcmp(command, "token")) {
+    bool uncomment = !strcmp(command, "uncomment");
+    if (!build && !uncomment && strcmp(command, "token")) {
         cli_error("unknown command '%s' (try 'bem help')", command);
         return 2;
     }
 
     if (argc < 3) {
-        cli_error("'%s' requires a source file (try 'bem help')", command);
+        cli_error("'%s' requires a source file or directory (try 'bem help')", command);
         return 2;
     }
 
-    if (argc > 3) {
-        cli_error("'%s' accepts only one source file", command);
+    PathList files = {0};
+    bool had_error = false;
+    for (int i = 2; i < argc; i++)
+        collect_argument(&files, argv[i], &had_error);
+
+    if (had_error) {
+        for (size_t i = 0; i < files.n; i++) free(files.v[i]);
+        free(files.v);
         return 2;
     }
 
-    if (build) return cmd_build(argv[2]);
-    return cmd_token(argv[2]);
+    qsort(files.v, files.n, sizeof(*files.v), cmp_path);
+
+    if (files.n == 0) {
+        cli_error("'%s' matched no source files", command);
+        for (size_t i = 0; i < files.n; i++) free(files.v[i]);
+        free(files.v);
+        return 2;
+    }
+
+    int rc = 0;
+    for (size_t i = 0; i < files.n; i++) {
+        int r = 0;
+        if (build) r = cmd_build(files.v[i]);
+        else if (uncomment) r = cmd_uncomment(files.v[i]);
+        else r = cmd_token(files.v[i]);
+        if (r != 0) rc = r;
+    }
+
+    for (size_t i = 0; i < files.n; i++) free(files.v[i]);
+    free(files.v);
+    return rc;
 }
 
 #endif

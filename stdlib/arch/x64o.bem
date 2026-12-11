@@ -1,0 +1,176 @@
+include "stdlib/arch/x64.bem";
+include "stdlib/arch/x64r.bem";
+
+as x64o {
+
+    export const NONE = 16;
+
+    export const KIND_BASE = 0;   
+    export const KIND_SIB  = 1;   
+    export const KIND_RIP  = 2;   
+
+    export const TAG = 0x4D00000000000000;
+
+    fn check_base(int reg) {
+        if (reg == NONE) { return; }
+        if (reg < 0 || reg > 15) {
+            abort("x64o: base register must be 0..15");
+        }
+    }
+
+    fn check_index_reg(int reg) {
+        if (reg == NONE) { return; }
+        if (reg < 0 || reg > 15) {
+            abort("x64o: index register must be 0..15");
+        }
+        
+        if ((reg & 7) == 4 && ((reg >> 3) & 1) == 0) {
+            abort("x64o: RSP is not a valid index register");
+        }
+    }
+
+    fn scale_code(int scale) {
+        if (scale == 1) { return 0; }
+        if (scale == 2) { return 1; }
+        if (scale == 4) { return 2; }
+        if (scale == 8) { return 3; }
+        abort("x64o: scale must be 1, 2, 4 or 8");
+        return 0;
+    }
+
+    fn width_code(int width) {
+        if (width == 0)  { return 0; }
+        if (width == 8)  { return 1; }
+        if (width == 16) { return 2; }
+        if (width == 32) { return 4; }
+        if (width == 64) { return 8; }
+        abort("x64o: operand width must be 0, 8, 16, 32 or 64");
+        return 0;
+    }
+
+    fn pack(int base, int index, int sc, int kind, int disp, int width) {
+        check_base(base);
+        check_index_reg(index);
+        if (kind < 0 || kind > 2) {
+            abort("x64o: invalid addressing kind");
+        }
+        x64.check_disp32(disp);
+        int v = 0;
+        v = v | (base & 31);
+        v = v | ((index & 31) << 5);
+        v = v | ((sc & 3) << 10);
+        v = v | ((kind & 3) << 12);
+        v = v | ((disp & 0xFFFFFFFF) << 16);
+        v = v | ((width_code(width) & 15) << 48);
+        v = v | TAG;
+        return v;
+    }
+
+    
+    export fn check(int m) {
+        if ((m & 0xFF00000000000000) != TAG) {
+            abort("x64o: value is not a memory operand");
+        }
+        int base = m & 31;
+        int index = (m >> 5) & 31;
+        int kind = (m >> 12) & 3;
+        check_base(base);
+        check_index_reg(index);
+        if (kind > 2) {
+            abort("x64o: invalid addressing kind");
+        }
+        if (kind == KIND_BASE && base == NONE) {
+            abort("x64o: base-only memory operand requires a base register");
+        }
+        if (kind == KIND_BASE && index != NONE) {
+            abort("x64o: base-only memory operand cannot carry an index");
+        }
+        if (kind == KIND_RIP && (base != NONE || index != NONE)) {
+            abort("x64o: RIP-relative operand cannot carry base or index");
+        }
+        return;
+    }
+
+    
+
+    export fn kind_of(int m) { check(m); return (m >> 12) & 3; }
+    export fn base_of(int m) { check(m); return m & 31; }
+    export fn index_of(int m) { check(m); return (m >> 5) & 31; }
+    export fn scale_code_of(int m) { check(m); return (m >> 10) & 3; }
+
+    export fn scale_of(int m) {
+        return 1 << scale_code_of(m);
+    }
+
+    export fn disp_of(int m) {
+        check(m);
+        int d = (m >> 16) & 0xFFFFFFFF;
+        if (d >= 2147483648) {
+            return d - 4294967296;
+        }
+        return d;
+    }
+
+    export fn width_of(int m) {
+        check(m);
+        int c = (m >> 48) & 15;
+        if (c == 0) { return 0; }
+        return c << 3;
+    }
+
+    export fn has_base(int m) { return base_of(m) != NONE; }
+    export fn has_index(int m) { return index_of(m) != NONE; }
+    export fn is_rip(int m) { return kind_of(m) == KIND_RIP; }
+
+    export fn with_width(int m, int width) {
+        check(m);
+        int v = m & ~(0xF << 48);
+        return v | ((width_code(width) & 15) << 48);
+    }
+
+    
+
+    
+    export fn mem(int base) {
+        return pack(base, NONE, 0, KIND_BASE, 0, 0);
+    }
+
+    
+    export fn mem_disp(int base, int disp) {
+        return pack(base, NONE, 0, KIND_BASE, disp, 0);
+    }
+
+    
+    export fn mem_index(int index, int scale) {
+        return pack(NONE, index, scale_code(scale), KIND_SIB, 0, 0);
+    }
+
+    
+    export fn mem_index_disp(int index, int scale, int disp) {
+        return pack(NONE, index, scale_code(scale), KIND_SIB, disp, 0);
+    }
+
+    
+    export fn mem_sib(int base, int index, int scale) {
+        return pack(base, index, scale_code(scale), KIND_SIB, 0, 0);
+    }
+
+    
+    export fn mem_sib_disp(int base, int index, int scale, int disp) {
+        return pack(base, index, scale_code(scale), KIND_SIB, disp, 0);
+    }
+
+    
+    export fn mem_rip(int disp) {
+        return pack(NONE, NONE, 0, KIND_RIP, disp, 0);
+    }
+
+    
+    export fn mem_abs(int disp) {
+        return pack(NONE, NONE, 0, KIND_SIB, disp, 0);
+    }
+
+    
+    export fn base_disp(int base, int disp) { return mem_disp(base, disp); }
+    export fn rip_disp(int disp) { return mem_rip(disp); }
+}

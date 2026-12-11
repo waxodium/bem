@@ -1,9 +1,5 @@
 as x64 {
 
-    
-    
-    
-
     export fn u8(int value)  { write<1> value; }
     export fn u16(int value) { u8(value & 0xFF); u8((value >> 8) & 0xFF); }
     export fn u32(int value) { u8(value & 0xFF); u8((value >> 8) & 0xFF); u8((value >> 16) & 0xFF); u8((value >> 24) & 0xFF); }

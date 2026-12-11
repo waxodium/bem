@@ -1,0 +1,123 @@
+include "stdlib/arch/x64.bem";
+include "stdlib/arch/x64r.bem";
+include "stdlib/arch/x64o.bem";
+include "stdlib/arch/x64i.bem";
+
+as x64c {
+
+    export const O  = 0;
+    export const NO = 1;
+
+    export const B   = 2;
+    export const C   = 2;
+    export const NAE = 2;
+
+    export const AE = 3;
+    export const NB = 3;
+    export const NC = 3;
+
+    export const E = 4;
+    export const Z = 4;
+
+    export const NE = 5;
+    export const NZ = 5;
+
+    export const BE = 6;
+    export const NA = 6;
+
+    export const A   = 7;
+    export const NBE = 7;
+
+    export const S  = 8;
+    export const NS = 9;
+
+    export const P  = 10;
+    export const PE = 10;
+
+    export const NP = 11;
+    export const PO = 11;
+
+    export const L   = 12;
+    export const NGE = 12;
+
+    export const GE = 13;
+    export const NL = 13;
+
+    export const LE = 14;
+    export const NG = 14;
+
+    export const G   = 15;
+    export const NLE = 15;
+
+    export fn check_cc(int cc) {
+        if (cc < 0 || cc > 15) {
+            abort("x64c: condition code must be 0..15");
+        }
+    }
+
+    
+    export fn jcc_rel(int cc, int disp) {
+        check_cc(cc);
+        x64.check_disp32(disp);
+        x64.u8(0x0F);
+        x64.u8(0x80 + cc);
+        x64.i32(disp);
+    }
+
+    
+    export fn jcc_rel8(int cc, int disp) {
+        check_cc(cc);
+        x64.check_disp8(disp);
+        x64.u8(0x70 + cc);
+        x64.i8(disp);
+    }
+
+    
+    export fn jcc_rel_to(int cc, int target) {
+        check_cc(cc);
+        int d = target - (tell() + 6);
+        x64.check_disp32(d);
+        x64.u8(0x0F);
+        x64.u8(0x80 + cc);
+        x64.i32(d);
+    }
+
+    
+    export fn jcc_rel8_to(int cc, int target) {
+        check_cc(cc);
+        int d = target - (tell() + 2);
+        x64.check_disp8(d);
+        x64.u8(0x70 + cc);
+        x64.i8(d);
+    }
+
+    
+    export fn cmov_rr(int width, int cc, int dst, int src) {
+        check_cc(cc);
+        if (width == 8) {
+            abort("x64c: CMOVcc does not support 8-bit operands");
+        }
+        x64.check_width(width);
+        x64i.encode_rm0f(width, 0x40 + cc, dst, src, 0);
+    }
+
+    export fn cmov_rm(int width, int cc, int dst, int mem) {
+        check_cc(cc);
+        if (width == 8) {
+            abort("x64c: CMOVcc does not support 8-bit operands");
+        }
+        x64.check_width(width);
+        x64i.encode_rm0f(width, 0x40 + cc, dst, mem, 1);
+    }
+
+    
+    export fn setcc_r(int cc, int reg) {
+        check_cc(cc);
+        x64i.encode_rm_ext0f(8, 0x90 + cc, 0, reg, 0);
+    }
+
+    export fn setcc_m(int cc, int mem) {
+        check_cc(cc);
+        x64i.encode_rm_ext0f(8, 0x90 + cc, 0, mem, 1);
+    }
+}

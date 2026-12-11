@@ -1,0 +1,221 @@
+include "stdlib/arch/x64.bem";
+include "stdlib/arch/x64r.bem";
+include "stdlib/arch/x64o.bem";
+
+as x64op {
+
+    export const REG = 0;
+    export const MEM = 1;
+    export const IMM = 2;
+
+    export const KIND_REG = 0;
+    export const KIND_MEM = 1;
+    export const KIND_IMM = 2;
+
+    export const REG_TAG = 0x5200000000000000;
+    export const MEM_TAG = 0x4D00000000000000;
+
+    fn width_code(int width) {
+        if (width == 0)  { return 0; }
+        if (width == 8)  { return 1; }
+        if (width == 16) { return 2; }
+        if (width == 32) { return 4; }
+        if (width == 64) { return 8; }
+        abort("x64op: operand width must be 0, 8, 16, 32 or 64");
+        return 0;
+    }
+
+    fn width_decode(int code) {
+        if (code == 0) { return 0; }
+        return code << 3;
+    }
+
+    
+
+    export fn is_reg(int op) {
+        return ((op >> 56) & 0xFF) == 0x52;
+    }
+
+    export fn is_mem(int op) {
+        return ((op >> 56) & 0xFF) == 0x4D;
+    }
+
+    export fn is_imm(int op) {
+        if (is_reg(op) != 0) { return 0; }
+        if (is_mem(op) != 0) { return 0; }
+        return 1;
+    }
+
+    export fn kind(int op) {
+        if (is_reg(op) != 0) { return REG; }
+        if (is_mem(op) != 0) { return MEM; }
+        return IMM;
+    }
+
+    export fn kind_of(int op) { return kind(op); }
+
+    
+
+    
+    export fn reg(int reg, int width) {
+        x64r.check_gpr(width, reg);
+        int v = reg & 0xFFFF;
+        v = v | ((width_code(width) & 15) << 48);
+        v = v | REG_TAG;
+        return v;
+    }
+
+    export fn register(int reg, int width) { return reg(reg, width); }
+
+    
+    export fn mem(int memory) {
+        x64o.check(memory);
+        int c = (memory >> 48) & 15;
+        if (c != 0 && c != 1 && c != 2 && c != 4 && c != 8) {
+            abort("x64op: memory operand has an invalid width code");
+        }
+        return memory;
+    }
+
+    export fn memory(int memory) { return mem(memory); }
+
+    export fn memw(int memory, int width) {
+        return x64o.with_width(memory, width);
+    }
+
+    export fn mem_width(int memory, int width) { return memw(memory, width); }
+
+    
+    
+    
+    
+    
+    export fn imm(int value) {
+        int hb = (value >> 56) & 0xFF;
+        if (hb == 0x52 || hb == 0x4D) {
+            abort("x64op: immediate value collides with register or memory tag");
+        }
+        return value;
+    }
+
+    export fn immediate(int value) { return imm(value); }
+
+    
+
+    export fn reg_id(int op) {
+        if (is_reg(op) == 0) {
+            abort("x64op: value is not a register operand");
+        }
+        return op & 0xFFFF;
+    }
+
+    export fn reg_of(int op) { return reg_id(op); }
+    export fn reg_number(int op) { return reg_id(op); }
+
+    export fn reg_width(int op) {
+        if (is_reg(op) == 0) {
+            abort("x64op: value is not a register operand");
+        }
+        int c = (op >> 48) & 15;
+        return width_decode(c);
+    }
+
+    export fn mem_value(int op) {
+        if (is_mem(op) == 0) {
+            abort("x64op: value is not a memory operand");
+        }
+        return op;
+    }
+
+    export fn mem_of(int op) { return mem_value(op); }
+    export fn memory_of(int op) { return mem_value(op); }
+
+    export fn mem_width_of(int op) {
+        if (is_mem(op) == 0) {
+            abort("x64op: value is not a memory operand");
+        }
+        return x64o.width_of(op);
+    }
+
+    export fn imm_value(int op) {
+        if (is_reg(op) != 0 || is_mem(op) != 0) {
+            abort("x64op: value is not an immediate operand");
+        }
+        return op;
+    }
+
+    export fn imm_of(int op) { return imm_value(op); }
+    export fn immediate_value(int op) { return imm_value(op); }
+
+    
+    export fn width_of(int op) {
+        if (is_reg(op) != 0) { return reg_width(op); }
+        if (is_mem(op) != 0) { return x64o.width_of(op); }
+        return 64;
+    }
+
+    export fn value_of(int op) {
+        if (is_reg(op) != 0) { return reg_id(op); }
+        if (is_mem(op) != 0) { return mem_value(op); }
+        return op;
+    }
+
+    
+
+    export fn check_reg(int op) {
+        if (is_reg(op) == 0) {
+            abort("x64op: value is not a register operand");
+        }
+        
+        if (((op >> 52) & 0xF) != 0) {
+            abort("x64op: register operand has reserved bits set");
+        }
+        if (((op >> 16) & 0xFFFFFFFF) != 0) {
+            abort("x64op: register operand has reserved bits set");
+        }
+        int c = (op >> 48) & 15;
+        if (c != 1 && c != 2 && c != 4 && c != 8) {
+            abort("x64op: register operand has an invalid width code");
+        }
+        int w = width_decode(c);
+        int id = op & 0xFFFF;
+        x64r.check_gpr(w, id);
+        return;
+    }
+
+    export fn check_mem(int op) {
+        if (is_mem(op) == 0) {
+            abort("x64op: value is not a memory operand");
+        }
+        x64o.check(op);
+        int c = (op >> 48) & 15;
+        if (c != 0 && c != 1 && c != 2 && c != 4 && c != 8) {
+            abort("x64op: memory operand has an invalid width code");
+        }
+        return;
+    }
+
+    export fn check_imm(int op) {
+        if (is_reg(op) != 0 || is_mem(op) != 0) {
+            abort("x64op: value is not an immediate operand");
+        }
+        return;
+    }
+
+    export fn check(int op) {
+        if (is_reg(op) != 0) { check_reg(op); return; }
+        if (is_mem(op) != 0) { check_mem(op); return; }
+        check_imm(op);
+        return;
+    }
+
+    
+
+    export fn is_register(int op) { return is_reg(op); }
+    export fn is_memory(int op) { return is_mem(op); }
+    export fn is_immediate(int op) { return is_imm(op); }
+
+    export fn is_reg_operand(int op) { return is_reg(op); }
+    export fn is_mem_operand(int op) { return is_mem(op); }
+    export fn is_imm_operand(int op) { return is_imm(op); }
+}

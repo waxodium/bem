@@ -1,0 +1,1032 @@
+include "stdlib/arch/x64.bem";
+include "stdlib/arch/x64r.bem";
+include "stdlib/arch/x64o.bem";
+include "stdlib/arch/x64i.bem";
+include "stdlib/arch/x64c.bem";
+include "stdlib/arch/x64a.bem";
+include "stdlib/arch/x64op.bem";
+
+
+as x64asm {
+
+    export fn mov(int dst, int src) {
+        x64op.check(dst);
+        x64op.check(src);
+
+        int dk = x64op.kind(dst);
+        int sk = x64op.kind(src);
+
+        if (dk == x64op.REG) {
+            int dw = x64op.reg_width(dst);
+            int dr = x64op.reg_id(dst);
+            if (sk == x64op.REG) {
+                int sw = x64op.reg_width(src);
+                if (dw != sw) {
+                    abort("x64asm: register width mismatch in mov");
+                }
+                x64a.mov_rr(dw, dr, x64op.reg_id(src));
+                return;
+            }
+            if (sk == x64op.IMM) {
+                x64a.mov_ri(dw, dr, x64op.imm_value(src));
+                return;
+            }
+            
+            int mw = x64op.mem_width_of(src);
+            if (mw != 0 && mw != dw) {
+                abort("x64asm: memory width mismatch in mov");
+            }
+            x64a.mov_rm(dw, dr, x64op.mem_value(src));
+            return;
+        }
+
+        if (dk == x64op.MEM) {
+            int dv = x64op.mem_value(dst);
+            int dw = x64op.mem_width_of(dst);
+            if (sk == x64op.REG) {
+                int sw = x64op.reg_width(src);
+                if (dw != 0 && dw != sw) {
+                    abort("x64asm: memory width mismatch in mov");
+                }
+                if (dw == 0) { dw = sw; }
+                x64a.mov_mr(dw, dv, x64op.reg_id(src));
+                return;
+            }
+            if (sk == x64op.IMM) {
+                if (dw == 0) {
+                    abort("x64asm: memory width must be specified in mov");
+                }
+                x64a.mov_mi(dw, dv, x64op.imm_value(src));
+                return;
+            }
+            abort("x64asm: mov does not support memory to memory");
+            return;
+        }
+
+        abort("x64asm: mov destination cannot be an immediate");
+        return;
+    }
+
+    
+
+    
+    
+    
+    
+    export fn add(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        int dk = x64op.kind(dst);
+        int sk = x64op.kind(src);
+        if (dk == x64op.REG) {
+            int dw = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+            if (sk == x64op.REG) {
+                int sw = x64op.reg_width(src);
+                if (dw != sw) { abort("x64asm: register width mismatch in add"); }
+                x64a.add_rr(dw, dr, x64op.reg_id(src)); return;
+            }
+            if (sk == x64op.IMM) {
+                x64a.add_ri(dw, dr, x64op.imm_value(src)); return;
+            }
+            
+            int mw = x64op.mem_width_of(src);
+            if (mw != 0 && mw != dw) { abort("x64asm: memory width mismatch in add"); }
+            x64a.add_rm(dw, dr, x64op.mem_value(src)); return;
+        }
+        if (dk == x64op.MEM) {
+            int dv = x64op.mem_value(dst); int dw = x64op.mem_width_of(dst);
+            if (sk == x64op.REG) {
+                int sw = x64op.reg_width(src);
+                if (dw != 0 && dw != sw) { abort("x64asm: memory width mismatch in add"); }
+                if (dw == 0) { dw = sw; }
+                x64a.add_mr(dw, dv, x64op.reg_id(src)); return;
+            }
+            if (sk == x64op.IMM) {
+                if (dw == 0) { abort("x64asm: memory width must be specified in add"); }
+                x64a.add_mi(dw, dv, x64op.imm_value(src)); return;
+            }
+            abort("x64asm: add does not support memory to memory"); return;
+        }
+        abort("x64asm: add destination cannot be an immediate"); return;
+    }
+
+    
+    export fn sub(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        int dk = x64op.kind(dst); int sk = x64op.kind(src);
+        if (dk == x64op.REG) {
+            int dw = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+            if (sk == x64op.REG) {
+                int sw = x64op.reg_width(src);
+                if (dw != sw) { abort("x64asm: register width mismatch in sub"); }
+                x64a.sub_rr(dw, dr, x64op.reg_id(src)); return;
+            }
+            if (sk == x64op.IMM) {
+                x64a.sub_ri(dw, dr, x64op.imm_value(src)); return;
+            }
+            int mw = x64op.mem_width_of(src);
+            if (mw != 0 && mw != dw) { abort("x64asm: memory width mismatch in sub"); }
+            x64a.sub_rm(dw, dr, x64op.mem_value(src)); return;
+        }
+        if (dk == x64op.MEM) {
+            int dv = x64op.mem_value(dst); int dw = x64op.mem_width_of(dst);
+            if (sk == x64op.REG) {
+                int sw = x64op.reg_width(src);
+                if (dw != 0 && dw != sw) { abort("x64asm: memory width mismatch in sub"); }
+                if (dw == 0) { dw = sw; }
+                x64a.sub_mr(dw, dv, x64op.reg_id(src)); return;
+            }
+            if (sk == x64op.IMM) {
+                if (dw == 0) { abort("x64asm: memory width must be specified in sub"); }
+                x64a.sub_mi(dw, dv, x64op.imm_value(src)); return;
+            }
+            abort("x64asm: sub does not support memory to memory"); return;
+        }
+        abort("x64asm: sub destination cannot be an immediate"); return;
+    }
+
+    export fn adc(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        if (x64op.is_reg(dst) != 0) {
+            int dw = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+            if (x64op.is_reg(src) != 0) {
+                int sw = x64op.reg_width(src);
+                if (dw != sw) { abort("x64asm: register width mismatch in adc"); }
+                x64a.adc_rr(dw, dr, x64op.reg_id(src)); return;
+            }
+            if (x64op.is_imm(src) != 0) {
+                x64a.adc_ri(dw, dr, x64op.imm_value(src)); return;
+            }
+            int mw = x64op.mem_width_of(src);
+            if (mw != 0 && mw != dw) { abort("x64asm: memory width mismatch in adc"); }
+            x64a.adc_rm(dw, dr, x64op.mem_value(src)); return;
+        }
+        if (x64op.is_mem(dst) != 0) {
+            int dv = x64op.mem_value(dst); int dw = x64op.mem_width_of(dst);
+            if (x64op.is_reg(src) != 0) {
+                int sw = x64op.reg_width(src);
+                if (dw != 0 && dw != sw) { abort("x64asm: memory width mismatch in adc"); }
+                if (dw == 0) { dw = sw; }
+                x64a.adc_mr(dw, dv, x64op.reg_id(src)); return;
+            }
+            if (x64op.is_imm(src) != 0) {
+                if (dw == 0) { abort("x64asm: memory width must be specified in adc"); }
+                x64a.adc_mi(dw, dv, x64op.imm_value(src)); return;
+            }
+            abort("x64asm: adc does not support memory to memory"); return;
+        }
+        abort("x64asm: adc destination cannot be an immediate"); return;
+    }
+
+    export fn sbb(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        if (x64op.is_reg(dst) != 0) {
+            int dw = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+            if (x64op.is_reg(src) != 0) {
+                int sw = x64op.reg_width(src);
+                if (dw != sw) { abort("x64asm: register width mismatch in sbb"); }
+                x64a.sbb_rr(dw, dr, x64op.reg_id(src)); return;
+            }
+            if (x64op.is_imm(src) != 0) {
+                x64a.sbb_ri(dw, dr, x64op.imm_value(src)); return;
+            }
+            int mw = x64op.mem_width_of(src);
+            if (mw != 0 && mw != dw) { abort("x64asm: memory width mismatch in sbb"); }
+            x64a.sbb_rm(dw, dr, x64op.mem_value(src)); return;
+        }
+        if (x64op.is_mem(dst) != 0) {
+            int dv = x64op.mem_value(dst); int dw = x64op.mem_width_of(dst);
+            if (x64op.is_reg(src) != 0) {
+                int sw = x64op.reg_width(src);
+                if (dw != 0 && dw != sw) { abort("x64asm: memory width mismatch in sbb"); }
+                if (dw == 0) { dw = sw; }
+                x64a.sbb_mr(dw, dv, x64op.reg_id(src)); return;
+            }
+            if (x64op.is_imm(src) != 0) {
+                if (dw == 0) { abort("x64asm: memory width must be specified in sbb"); }
+                x64a.sbb_mi(dw, dv, x64op.imm_value(src)); return;
+            }
+            abort("x64asm: sbb does not support memory to memory"); return;
+        }
+        abort("x64asm: sbb destination cannot be an immediate"); return;
+    }
+
+    
+    export fn and(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        int dk = x64op.kind(dst); int sk = x64op.kind(src);
+        if (dk == x64op.REG) {
+            int dw = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+            if (sk == x64op.REG) {
+                int sw = x64op.reg_width(src);
+                if (dw != sw) { abort("x64asm: register width mismatch in and"); }
+                x64a.and_rr(dw, dr, x64op.reg_id(src)); return;
+            }
+            if (sk == x64op.IMM) {
+                x64a.and_ri(dw, dr, x64op.imm_value(src)); return;
+            }
+            int mw = x64op.mem_width_of(src);
+            if (mw != 0 && mw != dw) { abort("x64asm: memory width mismatch in and"); }
+            x64a.and_rm(dw, dr, x64op.mem_value(src)); return;
+        }
+        if (dk == x64op.MEM) {
+            int dv = x64op.mem_value(dst); int dw = x64op.mem_width_of(dst);
+            if (sk == x64op.REG) {
+                int sw = x64op.reg_width(src);
+                if (dw != 0 && dw != sw) { abort("x64asm: memory width mismatch in and"); }
+                if (dw == 0) { dw = sw; }
+                x64a.and_mr(dw, dv, x64op.reg_id(src)); return;
+            }
+            if (sk == x64op.IMM) {
+                if (dw == 0) { abort("x64asm: memory width must be specified in and"); }
+                x64a.and_mi(dw, dv, x64op.imm_value(src)); return;
+            }
+            abort("x64asm: and does not support memory to memory"); return;
+        }
+        abort("x64asm: and destination cannot be an immediate"); return;
+    }
+
+    
+    export fn or(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        int dk = x64op.kind(dst); int sk = x64op.kind(src);
+        if (dk == x64op.REG) {
+            int dw = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+            if (sk == x64op.REG) {
+                int sw = x64op.reg_width(src);
+                if (dw != sw) { abort("x64asm: register width mismatch in or"); }
+                x64a.or_rr(dw, dr, x64op.reg_id(src)); return;
+            }
+            if (sk == x64op.IMM) {
+                x64a.or_ri(dw, dr, x64op.imm_value(src)); return;
+            }
+            int mw = x64op.mem_width_of(src);
+            if (mw != 0 && mw != dw) { abort("x64asm: memory width mismatch in or"); }
+            x64a.or_rm(dw, dr, x64op.mem_value(src)); return;
+        }
+        if (dk == x64op.MEM) {
+            int dv = x64op.mem_value(dst); int dw = x64op.mem_width_of(dst);
+            if (sk == x64op.REG) {
+                int sw = x64op.reg_width(src);
+                if (dw != 0 && dw != sw) { abort("x64asm: memory width mismatch in or"); }
+                if (dw == 0) { dw = sw; }
+                x64a.or_mr(dw, dv, x64op.reg_id(src)); return;
+            }
+            if (sk == x64op.IMM) {
+                if (dw == 0) { abort("x64asm: memory width must be specified in or"); }
+                x64a.or_mi(dw, dv, x64op.imm_value(src)); return;
+            }
+            abort("x64asm: or does not support memory to memory"); return;
+        }
+        abort("x64asm: or destination cannot be an immediate"); return;
+    }
+
+    
+    export fn xor(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        int dk = x64op.kind(dst); int sk = x64op.kind(src);
+        if (dk == x64op.REG) {
+            int dw = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+            if (sk == x64op.REG) {
+                int sw = x64op.reg_width(src);
+                if (dw != sw) { abort("x64asm: register width mismatch in xor"); }
+                x64a.xor_rr(dw, dr, x64op.reg_id(src)); return;
+            }
+            if (sk == x64op.IMM) {
+                x64a.xor_ri(dw, dr, x64op.imm_value(src)); return;
+            }
+            int mw = x64op.mem_width_of(src);
+            if (mw != 0 && mw != dw) { abort("x64asm: memory width mismatch in xor"); }
+            x64a.xor_rm(dw, dr, x64op.mem_value(src)); return;
+        }
+        if (dk == x64op.MEM) {
+            int dv = x64op.mem_value(dst); int dw = x64op.mem_width_of(dst);
+            if (sk == x64op.REG) {
+                int sw = x64op.reg_width(src);
+                if (dw != 0 && dw != sw) { abort("x64asm: memory width mismatch in xor"); }
+                if (dw == 0) { dw = sw; }
+                x64a.xor_mr(dw, dv, x64op.reg_id(src)); return;
+            }
+            if (sk == x64op.IMM) {
+                if (dw == 0) { abort("x64asm: memory width must be specified in xor"); }
+                x64a.xor_mi(dw, dv, x64op.imm_value(src)); return;
+            }
+            abort("x64asm: xor does not support memory to memory"); return;
+        }
+        abort("x64asm: xor destination cannot be an immediate"); return;
+    }
+
+    
+    export fn cmp(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        int dk = x64op.kind(dst); int sk = x64op.kind(src);
+        if (dk == x64op.REG) {
+            int dw = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+            if (sk == x64op.REG) {
+                int sw = x64op.reg_width(src);
+                if (dw != sw) { abort("x64asm: register width mismatch in cmp"); }
+                x64a.cmp_rr(dw, dr, x64op.reg_id(src)); return;
+            }
+            if (sk == x64op.IMM) {
+                x64a.cmp_ri(dw, dr, x64op.imm_value(src)); return;
+            }
+            int mw = x64op.mem_width_of(src);
+            if (mw != 0 && mw != dw) { abort("x64asm: memory width mismatch in cmp"); }
+            x64a.cmp_rm(dw, dr, x64op.mem_value(src)); return;
+        }
+        if (dk == x64op.MEM) {
+            int dv = x64op.mem_value(dst); int dw = x64op.mem_width_of(dst);
+            if (sk == x64op.REG) {
+                int sw = x64op.reg_width(src);
+                if (dw != 0 && dw != sw) { abort("x64asm: memory width mismatch in cmp"); }
+                if (dw == 0) { dw = sw; }
+                x64a.cmp_mr(dw, dv, x64op.reg_id(src)); return;
+            }
+            if (sk == x64op.IMM) {
+                if (dw == 0) { abort("x64asm: memory width must be specified in cmp"); }
+                x64a.cmp_mi(dw, dv, x64op.imm_value(src)); return;
+            }
+            abort("x64asm: cmp does not support memory to memory"); return;
+        }
+        abort("x64asm: cmp destination cannot be an immediate"); return;
+    }
+
+    export fn test(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        if (x64op.is_reg(dst) != 0) {
+            int dw = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+            if (x64op.is_reg(src) != 0) {
+                int sw = x64op.reg_width(src);
+                if (dw != sw) { abort("x64asm: register width mismatch in test"); }
+                x64a.test_rr(dw, dr, x64op.reg_id(src)); return;
+            }
+            if (x64op.is_imm(src) != 0) {
+                x64a.test_ri(dw, dr, x64op.imm_value(src)); return;
+            }
+            int mw = x64op.mem_width_of(src);
+            if (mw != 0 && mw != dw) { abort("x64asm: memory width mismatch in test"); }
+            x64a.test_rm(dw, dr, x64op.mem_value(src)); return;
+        }
+        if (x64op.is_mem(dst) != 0) {
+            int dv = x64op.mem_value(dst); int dw = x64op.mem_width_of(dst);
+            if (x64op.is_reg(src) != 0) {
+                int sw = x64op.reg_width(src);
+                if (dw != 0 && dw != sw) { abort("x64asm: memory width mismatch in test"); }
+                if (dw == 0) { dw = sw; }
+                x64a.test_mr(dw, dv, x64op.reg_id(src)); return;
+            }
+            if (x64op.is_imm(src) != 0) {
+                if (dw == 0) { abort("x64asm: memory width must be specified in test"); }
+                x64a.test_mi(dw, dv, x64op.imm_value(src)); return;
+            }
+            abort("x64asm: test does not support memory to memory"); return;
+        }
+        abort("x64asm: test destination cannot be an immediate"); return;
+    }
+
+    
+
+    export fn inc(int dst) {
+        x64op.check(dst);
+        if (x64op.is_reg(dst) != 0) {
+            x64a.inc_r(x64op.reg_width(dst), x64op.reg_id(dst)); return;
+        }
+        if (x64op.is_mem(dst) != 0) {
+            int dv = x64op.mem_value(dst); int dw = x64op.mem_width_of(dst);
+            if (dw == 0) { abort("x64asm: memory width must be specified in inc"); }
+            x64a.inc_m(dw, dv); return;
+        }
+        abort("x64asm: inc operand cannot be an immediate"); return;
+    }
+
+    export fn dec(int dst) {
+        x64op.check(dst);
+        if (x64op.is_reg(dst) != 0) {
+            x64a.dec_r(x64op.reg_width(dst), x64op.reg_id(dst)); return;
+        }
+        if (x64op.is_mem(dst) != 0) {
+            int dv = x64op.mem_value(dst); int dw = x64op.mem_width_of(dst);
+            if (dw == 0) { abort("x64asm: memory width must be specified in dec"); }
+            x64a.dec_m(dw, dv); return;
+        }
+        abort("x64asm: dec operand cannot be an immediate"); return;
+    }
+
+    export fn neg(int dst) {
+        x64op.check(dst);
+        if (x64op.is_reg(dst) != 0) {
+            x64a.neg_r(x64op.reg_width(dst), x64op.reg_id(dst)); return;
+        }
+        if (x64op.is_mem(dst) != 0) {
+            int dv = x64op.mem_value(dst); int dw = x64op.mem_width_of(dst);
+            if (dw == 0) { abort("x64asm: memory width must be specified in neg"); }
+            x64a.neg_m(dw, dv); return;
+        }
+        abort("x64asm: neg operand cannot be an immediate"); return;
+    }
+
+    export fn not(int dst) {
+        x64op.check(dst);
+        if (x64op.is_reg(dst) != 0) {
+            x64a.not_r(x64op.reg_width(dst), x64op.reg_id(dst)); return;
+        }
+        if (x64op.is_mem(dst) != 0) {
+            int dv = x64op.mem_value(dst); int dw = x64op.mem_width_of(dst);
+            if (dw == 0) { abort("x64asm: memory width must be specified in not"); }
+            x64a.not_m(dw, dv); return;
+        }
+        abort("x64asm: not operand cannot be an immediate"); return;
+    }
+
+    export fn mul(int dst) {
+        x64op.check(dst);
+        if (x64op.is_reg(dst) != 0) {
+            x64a.mul_r(x64op.reg_width(dst), x64op.reg_id(dst)); return;
+        }
+        if (x64op.is_mem(dst) != 0) {
+            int dv = x64op.mem_value(dst); int dw = x64op.mem_width_of(dst);
+            if (dw == 0) { abort("x64asm: memory width must be specified in mul"); }
+            x64a.mul_m(dw, dv); return;
+        }
+        abort("x64asm: mul operand cannot be an immediate"); return;
+    }
+
+    export fn div(int dst) {
+        x64op.check(dst);
+        if (x64op.is_reg(dst) != 0) {
+            x64a.div_r(x64op.reg_width(dst), x64op.reg_id(dst)); return;
+        }
+        if (x64op.is_mem(dst) != 0) {
+            int dv = x64op.mem_value(dst); int dw = x64op.mem_width_of(dst);
+            if (dw == 0) { abort("x64asm: memory width must be specified in div"); }
+            x64a.div_m(dw, dv); return;
+        }
+        abort("x64asm: div operand cannot be an immediate"); return;
+    }
+
+    export fn idiv(int dst) {
+        x64op.check(dst);
+        if (x64op.is_reg(dst) != 0) {
+            x64a.idiv_r(x64op.reg_width(dst), x64op.reg_id(dst)); return;
+        }
+        if (x64op.is_mem(dst) != 0) {
+            int dv = x64op.mem_value(dst); int dw = x64op.mem_width_of(dst);
+            if (dw == 0) { abort("x64asm: memory width must be specified in idiv"); }
+            x64a.idiv_m(dw, dv); return;
+        }
+        abort("x64asm: idiv operand cannot be an immediate"); return;
+    }
+
+    export fn imul(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        if (x64op.is_reg(dst) != 0) {
+            int dw = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+            if (x64op.is_reg(src) != 0) {
+                int sw = x64op.reg_width(src);
+                if (dw != sw) { abort("x64asm: register width mismatch in imul"); }
+                x64a.imul_rr(dw, dr, x64op.reg_id(src)); return;
+            }
+            if (x64op.is_imm(src) != 0) {
+                
+                x64a.imul_ri(dw, dr, dr, x64op.imm_value(src)); return;
+            }
+            int mw = x64op.mem_width_of(src);
+            if (mw != 0 && mw != dw) { abort("x64asm: memory width mismatch in imul"); }
+            x64a.imul_rm(dw, dr, x64op.mem_value(src)); return;
+        }
+        abort("x64asm: imul destination must be a register"); return;
+    }
+
+
+
+    
+
+    fn is_cl_operand(int op) {
+        if (x64op.is_reg(op) == 0) { return 0; }
+        if (x64op.reg_width(op) != 8) { return 0; }
+        if (x64op.reg_id(op) != x64r.CL) { return 0; }
+        return 1;
+    }
+
+    export fn shl(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        if (x64op.is_reg(dst) != 0) {
+            int w = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+            if (is_cl_operand(src) != 0) { x64a.shl_cl(w, dr); return; }
+            if (x64op.is_imm(src) != 0) { x64a.shl_ri(w, dr, x64op.imm_value(src)); return; }
+            abort("x64asm: shl count must be immediate or CL"); return;
+        }
+        if (x64op.is_mem(dst) != 0) {
+            int dv = x64op.mem_value(dst); int w = x64op.mem_width_of(dst);
+            if (w == 0) { abort("x64asm: memory width must be specified in shl"); }
+            if (is_cl_operand(src) != 0) { x64a.shl_mcl(w, dv); return; }
+            if (x64op.is_imm(src) != 0) { x64a.shl_mi(w, dv, x64op.imm_value(src)); return; }
+            abort("x64asm: shl count must be immediate or CL"); return;
+        }
+        abort("x64asm: shl destination cannot be an immediate"); return;
+    }
+
+    export fn sal(int dst, int src) { shl(dst, src); }
+
+    export fn shr(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        if (x64op.is_reg(dst) != 0) {
+            int w = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+            if (is_cl_operand(src) != 0) { x64a.shr_cl(w, dr); return; }
+            if (x64op.is_imm(src) != 0) { x64a.shr_ri(w, dr, x64op.imm_value(src)); return; }
+            abort("x64asm: shr count must be immediate or CL"); return;
+        }
+        if (x64op.is_mem(dst) != 0) {
+            int dv = x64op.mem_value(dst); int w = x64op.mem_width_of(dst);
+            if (w == 0) { abort("x64asm: memory width must be specified in shr"); }
+            if (is_cl_operand(src) != 0) { x64a.shr_mcl(w, dv); return; }
+            if (x64op.is_imm(src) != 0) { x64a.shr_mi(w, dv, x64op.imm_value(src)); return; }
+            abort("x64asm: shr count must be immediate or CL"); return;
+        }
+        abort("x64asm: shr destination cannot be an immediate"); return;
+    }
+
+    export fn sar(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        if (x64op.is_reg(dst) != 0) {
+            int w = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+            if (is_cl_operand(src) != 0) { x64a.sar_cl(w, dr); return; }
+            if (x64op.is_imm(src) != 0) { x64a.sar_ri(w, dr, x64op.imm_value(src)); return; }
+            abort("x64asm: sar count must be immediate or CL"); return;
+        }
+        if (x64op.is_mem(dst) != 0) {
+            int dv = x64op.mem_value(dst); int w = x64op.mem_width_of(dst);
+            if (w == 0) { abort("x64asm: memory width must be specified in sar"); }
+            if (is_cl_operand(src) != 0) { x64a.sar_mcl(w, dv); return; }
+            if (x64op.is_imm(src) != 0) { x64a.sar_mi(w, dv, x64op.imm_value(src)); return; }
+            abort("x64asm: sar count must be immediate or CL"); return;
+        }
+        abort("x64asm: sar destination cannot be an immediate"); return;
+    }
+
+    export fn rol(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        if (x64op.is_reg(dst) != 0) {
+            int w = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+            if (is_cl_operand(src) != 0) { x64a.rol_cl(w, dr); return; }
+            if (x64op.is_imm(src) != 0) { x64a.rol_ri(w, dr, x64op.imm_value(src)); return; }
+            abort("x64asm: rol count must be immediate or CL"); return;
+        }
+        if (x64op.is_mem(dst) != 0) {
+            int dv = x64op.mem_value(dst); int w = x64op.mem_width_of(dst);
+            if (w == 0) { abort("x64asm: memory width must be specified in rol"); }
+            if (is_cl_operand(src) != 0) { x64a.rol_mcl(w, dv); return; }
+            if (x64op.is_imm(src) != 0) { x64a.rol_mi(w, dv, x64op.imm_value(src)); return; }
+            abort("x64asm: rol count must be immediate or CL"); return;
+        }
+        abort("x64asm: rol destination cannot be an immediate"); return;
+    }
+
+    export fn ror(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        if (x64op.is_reg(dst) != 0) {
+            int w = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+            if (is_cl_operand(src) != 0) { x64a.ror_cl(w, dr); return; }
+            if (x64op.is_imm(src) != 0) { x64a.ror_ri(w, dr, x64op.imm_value(src)); return; }
+            abort("x64asm: ror count must be immediate or CL"); return;
+        }
+        if (x64op.is_mem(dst) != 0) {
+            int dv = x64op.mem_value(dst); int w = x64op.mem_width_of(dst);
+            if (w == 0) { abort("x64asm: memory width must be specified in ror"); }
+            if (is_cl_operand(src) != 0) { x64a.ror_mcl(w, dv); return; }
+            if (x64op.is_imm(src) != 0) { x64a.ror_mi(w, dv, x64op.imm_value(src)); return; }
+            abort("x64asm: ror count must be immediate or CL"); return;
+        }
+        abort("x64asm: ror destination cannot be an immediate"); return;
+    }
+
+    export fn rcl(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        if (x64op.is_reg(dst) != 0) {
+            int w = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+            if (is_cl_operand(src) != 0) { x64a.rcl_cl(w, dr); return; }
+            if (x64op.is_imm(src) != 0) { x64a.rcl_ri(w, dr, x64op.imm_value(src)); return; }
+            abort("x64asm: rcl count must be immediate or CL"); return;
+        }
+        if (x64op.is_mem(dst) != 0) {
+            int dv = x64op.mem_value(dst); int w = x64op.mem_width_of(dst);
+            if (w == 0) { abort("x64asm: memory width must be specified in rcl"); }
+            if (is_cl_operand(src) != 0) { x64a.rcl_mcl(w, dv); return; }
+            if (x64op.is_imm(src) != 0) { x64a.rcl_mi(w, dv, x64op.imm_value(src)); return; }
+            abort("x64asm: rcl count must be immediate or CL"); return;
+        }
+        abort("x64asm: rcl destination cannot be an immediate"); return;
+    }
+
+    export fn rcr(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        if (x64op.is_reg(dst) != 0) {
+            int w = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+            if (is_cl_operand(src) != 0) { x64a.rcr_cl(w, dr); return; }
+            if (x64op.is_imm(src) != 0) { x64a.rcr_ri(w, dr, x64op.imm_value(src)); return; }
+            abort("x64asm: rcr count must be immediate or CL"); return;
+        }
+        if (x64op.is_mem(dst) != 0) {
+            int dv = x64op.mem_value(dst); int w = x64op.mem_width_of(dst);
+            if (w == 0) { abort("x64asm: memory width must be specified in rcr"); }
+            if (is_cl_operand(src) != 0) { x64a.rcr_mcl(w, dv); return; }
+            if (x64op.is_imm(src) != 0) { x64a.rcr_mi(w, dv, x64op.imm_value(src)); return; }
+            abort("x64asm: rcr count must be immediate or CL"); return;
+        }
+        abort("x64asm: rcr destination cannot be an immediate"); return;
+    }
+
+    
+    export fn shl1(int dst) {
+        x64op.check(dst);
+        if (x64op.is_reg(dst) != 0) { x64a.shl_r(x64op.reg_width(dst), x64op.reg_id(dst)); return; }
+        if (x64op.is_mem(dst) != 0) {
+            int dv = x64op.mem_value(dst); int w = x64op.mem_width_of(dst);
+            if (w == 0) { abort("x64asm: memory width must be specified"); }
+            x64a.shl_m(w, dv); return;
+        }
+        abort("x64asm: invalid shl operand"); return;
+    }
+
+    
+
+    export fn bt(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        if (x64op.is_reg(dst) != 0) {
+            int w = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+            if (x64op.is_reg(src) != 0) { x64a.bt_rr(w, dr, x64op.reg_id(src)); return; }
+            if (x64op.is_imm(src) != 0) { x64a.bt_ri(w, dr, x64op.imm_value(src)); return; }
+            abort("x64asm: bt source must be register or immediate"); return;
+        }
+        if (x64op.is_mem(dst) != 0) {
+            int dv = x64op.mem_value(dst); int w = x64op.mem_width_of(dst);
+            if (w == 0) { w = 64; }
+            if (x64op.is_reg(src) != 0) { x64a.bt_mr(w, dv, x64op.reg_id(src)); return; }
+            if (x64op.is_imm(src) != 0) { x64a.bt_mi(w, dv, x64op.imm_value(src)); return; }
+            abort("x64asm: bt source must be register or immediate"); return;
+        }
+        abort("x64asm: bt destination cannot be an immediate"); return;
+    }
+
+    export fn bts(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        if (x64op.is_reg(dst) != 0) {
+            int w = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+            if (x64op.is_reg(src) != 0) { x64a.bts_rr(w, dr, x64op.reg_id(src)); return; }
+            if (x64op.is_imm(src) != 0) { x64a.bts_ri(w, dr, x64op.imm_value(src)); return; }
+            abort("x64asm: bts source must be register or immediate"); return;
+        }
+        if (x64op.is_mem(dst) != 0) {
+            int dv = x64op.mem_value(dst); int w = x64op.mem_width_of(dst);
+            if (w == 0) { w = 64; }
+            if (x64op.is_reg(src) != 0) { x64a.bts_mr(w, dv, x64op.reg_id(src)); return; }
+            if (x64op.is_imm(src) != 0) { x64a.bts_mi(w, dv, x64op.imm_value(src)); return; }
+            abort("x64asm: bts source must be register or immediate"); return;
+        }
+        abort("x64asm: bts destination cannot be an immediate"); return;
+    }
+
+    export fn btr(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        if (x64op.is_reg(dst) != 0) {
+            int w = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+            if (x64op.is_reg(src) != 0) { x64a.btr_rr(w, dr, x64op.reg_id(src)); return; }
+            if (x64op.is_imm(src) != 0) { x64a.btr_ri(w, dr, x64op.imm_value(src)); return; }
+            abort("x64asm: btr source must be register or immediate"); return;
+        }
+        if (x64op.is_mem(dst) != 0) {
+            int dv = x64op.mem_value(dst); int w = x64op.mem_width_of(dst);
+            if (w == 0) { w = 64; }
+            if (x64op.is_reg(src) != 0) { x64a.btr_mr(w, dv, x64op.reg_id(src)); return; }
+            if (x64op.is_imm(src) != 0) { x64a.btr_mi(w, dv, x64op.imm_value(src)); return; }
+            abort("x64asm: btr source must be register or immediate"); return;
+        }
+        abort("x64asm: btr destination cannot be an immediate"); return;
+    }
+
+    export fn btc(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        if (x64op.is_reg(dst) != 0) {
+            int w = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+            if (x64op.is_reg(src) != 0) { x64a.btc_rr(w, dr, x64op.reg_id(src)); return; }
+            if (x64op.is_imm(src) != 0) { x64a.btc_ri(w, dr, x64op.imm_value(src)); return; }
+            abort("x64asm: btc source must be register or immediate"); return;
+        }
+        if (x64op.is_mem(dst) != 0) {
+            int dv = x64op.mem_value(dst); int w = x64op.mem_width_of(dst);
+            if (w == 0) { w = 64; }
+            if (x64op.is_reg(src) != 0) { x64a.btc_mr(w, dv, x64op.reg_id(src)); return; }
+            if (x64op.is_imm(src) != 0) { x64a.btc_mi(w, dv, x64op.imm_value(src)); return; }
+            abort("x64asm: btc source must be register or immediate"); return;
+        }
+        abort("x64asm: btc destination cannot be an immediate"); return;
+    }
+
+    export fn bsf(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        if (x64op.is_reg(dst) == 0) { abort("x64asm: bsf destination must be register"); return; }
+        int w = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+        if (x64op.is_reg(src) != 0) { x64a.bsf_rr(w, dr, x64op.reg_id(src)); return; }
+        if (x64op.is_mem(src) != 0) { x64a.bsf_rm(w, dr, x64op.mem_value(src)); return; }
+        abort("x64asm: bsf source must be register or memory"); return;
+    }
+
+    export fn bsr(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        if (x64op.is_reg(dst) == 0) { abort("x64asm: bsr destination must be register"); return; }
+        int w = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+        if (x64op.is_reg(src) != 0) { x64a.bsr_rr(w, dr, x64op.reg_id(src)); return; }
+        if (x64op.is_mem(src) != 0) { x64a.bsr_rm(w, dr, x64op.mem_value(src)); return; }
+        abort("x64asm: bsr source must be register or memory"); return;
+    }
+
+    
+    export fn shld(int dst, int src, int cnt) {
+        x64op.check(dst); x64op.check(src); x64op.check(cnt);
+        if (x64op.is_reg(dst) != 0) {
+            int w = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+            int sr = 0;
+            if (x64op.is_reg(src) != 0) { sr = x64op.reg_id(src); } else { abort("x64asm: shld src must be register"); return; }
+            if (is_cl_operand(cnt) != 0) { x64a.shld_cl(w, dr, sr); return; }
+            if (x64op.is_imm(cnt) != 0) { x64a.shld_ri(w, dr, sr, x64op.imm_value(cnt)); return; }
+            abort("x64asm: shld count must be immediate or CL"); return;
+        }
+        if (x64op.is_mem(dst) != 0) {
+            int dv = x64op.mem_value(dst); int w = x64op.mem_width_of(dst);
+            if (w == 0) { abort("x64asm: memory width must be specified in shld"); }
+            int sr = 0;
+            if (x64op.is_reg(src) != 0) { sr = x64op.reg_id(src); } else { abort("x64asm: shld src must be register"); return; }
+            if (is_cl_operand(cnt) != 0) { x64a.shld_mcl(w, dv, sr); return; }
+            if (x64op.is_imm(cnt) != 0) { x64a.shld_mi(w, dv, sr, x64op.imm_value(cnt)); return; }
+            abort("x64asm: shld count must be immediate or CL"); return;
+        }
+        abort("x64asm: shld destination cannot be an immediate"); return;
+    }
+
+    export fn shrd(int dst, int src, int cnt) {
+        x64op.check(dst); x64op.check(src); x64op.check(cnt);
+        if (x64op.is_reg(dst) != 0) {
+            int w = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+            int sr = 0;
+            if (x64op.is_reg(src) != 0) { sr = x64op.reg_id(src); } else { abort("x64asm: shrd src must be register"); return; }
+            if (is_cl_operand(cnt) != 0) { x64a.shrd_cl(w, dr, sr); return; }
+            if (x64op.is_imm(cnt) != 0) { x64a.shrd_ri(w, dr, sr, x64op.imm_value(cnt)); return; }
+            abort("x64asm: shrd count must be immediate or CL"); return;
+        }
+        if (x64op.is_mem(dst) != 0) {
+            int dv = x64op.mem_value(dst); int w = x64op.mem_width_of(dst);
+            if (w == 0) { abort("x64asm: memory width must be specified in shrd"); }
+            int sr = 0;
+            if (x64op.is_reg(src) != 0) { sr = x64op.reg_id(src); } else { abort("x64asm: shrd src must be register"); return; }
+            if (is_cl_operand(cnt) != 0) { x64a.shrd_mcl(w, dv, sr); return; }
+            if (x64op.is_imm(cnt) != 0) { x64a.shrd_mi(w, dv, sr, x64op.imm_value(cnt)); return; }
+            abort("x64asm: shrd count must be immediate or CL"); return;
+        }
+        abort("x64asm: shrd destination cannot be an immediate"); return;
+    }
+
+
+    
+
+    export fn movzx(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        if (x64op.is_reg(dst) == 0) { abort("x64asm: movzx destination must be register"); return; }
+        int dw = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+        int sw = 0;
+        if (x64op.is_reg(src) != 0) { sw = x64op.reg_width(src); x64a.movzx_rr(dw, dr, sw, x64op.reg_id(src)); return; }
+        if (x64op.is_mem(src) != 0) {
+            sw = x64op.mem_width_of(src);
+            if (sw == 0) { abort("x64asm: movzx source memory width must be specified"); }
+            x64a.movzx_rm(dw, dr, sw, x64op.mem_value(src)); return;
+        }
+        abort("x64asm: movzx source must be register or memory"); return;
+    }
+
+    export fn movsx(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        if (x64op.is_reg(dst) == 0) { abort("x64asm: movsx destination must be register"); return; }
+        int dw = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+        int sw = 0;
+        if (x64op.is_reg(src) != 0) { sw = x64op.reg_width(src); x64a.movsx_rr(dw, dr, sw, x64op.reg_id(src)); return; }
+        if (x64op.is_mem(src) != 0) {
+            sw = x64op.mem_width_of(src);
+            if (sw == 0) { abort("x64asm: movsx source memory width must be specified"); }
+            x64a.movsx_rm(dw, dr, sw, x64op.mem_value(src)); return;
+        }
+        abort("x64asm: movsx source must be register or memory"); return;
+    }
+
+    export fn movsxd(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        if (x64op.is_reg(dst) == 0) { abort("x64asm: movsxd destination must be register"); return; }
+        int dr = x64op.reg_id(dst);
+        if (x64op.is_reg(src) != 0) { x64a.movsxd_rr(dr, x64op.reg_id(src)); return; }
+        if (x64op.is_mem(src) != 0) { x64a.movsxd_rm(dr, x64op.mem_value(src)); return; }
+        abort("x64asm: movsxd source must be register or memory"); return;
+    }
+
+    export fn movabs(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        if (x64op.is_reg(dst) == 0) { abort("x64asm: movabs destination must be register"); return; }
+        if (x64op.is_imm(src) == 0) { abort("x64asm: movabs source must be immediate"); return; }
+        int w = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+        x64a.movabs_ri(w, dr, x64op.imm_value(src)); return;
+    }
+
+    export fn lea(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        if (x64op.is_reg(dst) == 0) { abort("x64asm: lea destination must be register"); return; }
+        if (x64op.is_mem(src) == 0) { abort("x64asm: lea source must be memory"); return; }
+        int w = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+        x64a.lea_r(w, dr, x64op.mem_value(src)); return;
+    }
+
+    export fn xchg(int a, int b) {
+        x64op.check(a); x64op.check(b);
+        if (x64op.is_mem(a) != 0 && x64op.is_reg(b) != 0) {
+            int w = x64op.reg_width(b); int dv = x64op.mem_value(a);
+            int mw = x64op.mem_width_of(a);
+            if (mw != 0 && mw != w) { abort("x64asm: memory width mismatch in xchg"); }
+            if (mw == 0) {  }
+            x64a.xchg_mr(w, dv, x64op.reg_id(b)); return;
+        }
+        if (x64op.is_reg(a) != 0 && x64op.is_mem(b) != 0) {
+            int w = x64op.reg_width(a); int dv = x64op.mem_value(b);
+            int mw = x64op.mem_width_of(b);
+            if (mw != 0 && mw != w) { abort("x64asm: memory width mismatch in xchg"); }
+            x64a.xchg_mr(w, dv, x64op.reg_id(a)); return;
+        }
+        if (x64op.is_reg(a) != 0 && x64op.is_reg(b) != 0) {
+            int wa = x64op.reg_width(a); int wb = x64op.reg_width(b);
+            if (wa != wb) { abort("x64asm: register width mismatch in xchg"); }
+            x64a.xchg_rr(wa, x64op.reg_id(a), x64op.reg_id(b)); return;
+        }
+        abort("x64asm: xchg requires register operands or one memory"); return;
+    }
+
+    export fn bswap(int dst) {
+        x64op.check(dst);
+        if (x64op.is_reg(dst) == 0) { abort("x64asm: bswap operand must be register"); return; }
+        int w = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+        x64a.bswap_r(w, dr); return;
+    }
+
+    export fn xadd(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        if (x64op.is_reg(dst) != 0 && x64op.is_reg(src) != 0) {
+            int w = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+            int sw = x64op.reg_width(src);
+            if (w != sw) { abort("x64asm: register width mismatch in xadd"); }
+            x64a.xadd_rr(w, dr, x64op.reg_id(src)); return;
+        }
+        if (x64op.is_mem(dst) != 0 && x64op.is_reg(src) != 0) {
+            int dv = x64op.mem_value(dst); int w = x64op.mem_width_of(dst);
+            int sw = x64op.reg_width(src);
+            if (w == 0) { w = sw; }
+            if (w != sw) { abort("x64asm: memory width mismatch in xadd"); }
+            x64a.xadd_mr(w, dv, x64op.reg_id(src)); return;
+        }
+        abort("x64asm: xadd requires register or memory destination and register source"); return;
+    }
+
+    export fn cmpxchg(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        if (x64op.is_reg(dst) != 0 && x64op.is_reg(src) != 0) {
+            int w = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+            int sw = x64op.reg_width(src);
+            if (w != sw) { abort("x64asm: register width mismatch in cmpxchg"); }
+            x64a.cmpxchg_rr(w, dr, x64op.reg_id(src)); return;
+        }
+        if (x64op.is_mem(dst) != 0 && x64op.is_reg(src) != 0) {
+            int dv = x64op.mem_value(dst); int w = x64op.mem_width_of(dst);
+            int sw = x64op.reg_width(src);
+            if (w == 0) { w = sw; }
+            if (w != sw) { abort("x64asm: memory width mismatch in cmpxchg"); }
+            x64a.cmpxchg_mr(w, dv, x64op.reg_id(src)); return;
+        }
+        abort("x64asm: cmpxchg requires register source"); return;
+    }
+
+    export fn cmov(int cc, int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        if (x64op.is_reg(dst) == 0) { abort("x64asm: cmov destination must be register"); return; }
+        int w = x64op.reg_width(dst); int dr = x64op.reg_id(dst);
+        if (x64op.is_reg(src) != 0) {
+            int sw = x64op.reg_width(src);
+            if (w != sw) { abort("x64asm: register width mismatch in cmov"); }
+            x64a.cmov_rr(w, cc, dr, x64op.reg_id(src)); return;
+        }
+        if (x64op.is_mem(src) != 0) {
+            int dv = x64op.mem_value(src); int mw = x64op.mem_width_of(src);
+            if (mw != 0 && mw != w) { abort("x64asm: memory width mismatch in cmov"); }
+            x64a.cmov_rm(w, cc, dr, dv); return;
+        }
+        abort("x64asm: cmov source must be register or memory"); return;
+    }
+
+    export fn setcc(int cc, int dst) {
+        x64op.check(dst);
+        if (x64op.is_reg(dst) != 0) { x64a.setcc_r(cc, x64op.reg_id(dst)); return; }
+        if (x64op.is_mem(dst) != 0) { x64a.setcc_m(cc, x64op.mem_value(dst)); return; }
+        abort("x64asm: setcc destination must be register or memory"); return;
+    }
+
+
+    
+
+    export fn push(int op) {
+        x64op.check(op);
+        if (x64op.is_reg(op) != 0) {
+            x64a.push_r(x64op.reg_width(op), x64op.reg_id(op)); return;
+        }
+        if (x64op.is_mem(op) != 0) {
+            int dv = x64op.mem_value(op); int w = x64op.mem_width_of(op);
+            if (w == 0) { w = 64; }
+            x64a.push_m(w, dv); return;
+        }
+        if (x64op.is_imm(op) != 0) {
+            x64a.push_imm(x64op.imm_value(op)); return;
+        }
+        abort("x64asm: push operand invalid"); return;
+    }
+
+    export fn pop(int op) {
+        x64op.check(op);
+        if (x64op.is_reg(op) != 0) {
+            x64a.pop_r(x64op.reg_width(op), x64op.reg_id(op)); return;
+        }
+        if (x64op.is_mem(op) != 0) {
+            int dv = x64op.mem_value(op); int w = x64op.mem_width_of(op);
+            if (w == 0) { w = 64; }
+            x64a.pop_m(w, dv); return;
+        }
+        abort("x64asm: pop operand must be register or memory"); return;
+    }
+
+    export fn pushfq() { x64a.pushfq(); }
+    export fn popfq() { x64a.popfq(); }
+    export fn enter(int imm16, int imm8) { x64a.enter(imm16, imm8); }
+    export fn leave() { x64a.leave(); }
+
+    
+
+    export fn jmp_rel(int disp) { x64a.jmp_rel(disp); }
+    export fn jmp_rel8(int disp) { x64a.jmp_rel8(disp); }
+    export fn jmp_to(int target) { x64a.jmp_to(target); }
+    export fn jmp8_to(int target) { x64a.jmp8_to(target); }
+    export fn jmp(int op) {
+        x64op.check(op);
+        if (x64op.is_reg(op) != 0) { x64a.jmp_r(x64op.reg_id(op)); return; }
+        if (x64op.is_mem(op) != 0) { x64a.jmp_m(x64op.mem_value(op)); return; }
+        abort("x64asm: jmp operand must be register or memory"); return;
+    }
+
+    export fn call_rel(int disp) { x64a.call_rel(disp); }
+    export fn call_to(int target) { x64a.call_to(target); }
+    export fn call(int op) {
+        x64op.check(op);
+        if (x64op.is_reg(op) != 0) { x64a.call_r(x64op.reg_id(op)); return; }
+        if (x64op.is_mem(op) != 0) { x64a.call_m(x64op.mem_value(op)); return; }
+        abort("x64asm: call operand must be register or memory"); return;
+    }
+
+    export fn ret() { x64a.ret(); }
+    export fn ret_imm16(int imm) { x64a.ret_imm16(imm); }
+
+    export fn loop_rel(int disp) { x64a.loop_rel(disp); }
+    export fn loope_rel(int disp) { x64a.loope_rel(disp); }
+    export fn loopne_rel(int disp) { x64a.loopne_rel(disp); }
+    export fn jrcxz_rel(int disp) { x64a.jrcxz_rel(disp); }
+    export fn loop_to(int target) { x64a.loop_to(target); }
+    export fn loope_to(int target) { x64a.loope_to(target); }
+    export fn loopne_to(int target) { x64a.loopne_to(target); }
+    export fn jrcxz_to(int target) { x64a.jrcxz_to(target); }
+
+    export fn jcc(int cc, int disp) { x64a.jcc(cc, disp); }
+    export fn jcc8(int cc, int disp) { x64a.jcc8(cc, disp); }
+    export fn jcc_to(int cc, int target) { x64a.jcc_to(cc, target); }
+    export fn jcc8_to(int cc, int target) { x64a.jcc8_to(cc, target); }
+
+
+    
+
+    export fn syscall() { x64a.syscall(); }
+    export fn cpuid() { x64a.cpuid(); }
+    export fn rdtsc() { x64a.rdtsc(); }
+    export fn rdtscp() { x64a.rdtscp(); }
+    export fn int(int imm) { x64a.int_imm(imm); }
+    export fn int3() { x64a.int3(); }
+    export fn ud2() { x64a.ud2(); }
+    export fn pause() { x64a.pause(); }
+    export fn hlt() { x64a.hlt(); }
+    export fn clc() { x64a.clc(); }
+    export fn stc() { x64a.stc(); }
+    export fn cmc() { x64a.cmc(); }
+    export fn cld() { x64a.cld(); }
+    export fn std() { x64a.std(); }
+    export fn nop() { x64a.nop(); }
+    export fn mfence() { x64a.mfence(); }
+    export fn lfence() { x64a.lfence(); }
+    export fn sfence() { x64a.sfence(); }
+    export fn lock() { x64a.lock(); }
+
+}

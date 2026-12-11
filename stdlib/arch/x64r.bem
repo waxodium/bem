@@ -1,0 +1,193 @@
+include "stdlib/arch/x64.bem";
+
+as x64r {
+
+    
+    export const RAX = x64.RAX;
+    export const RCX = x64.RCX;
+    export const RDX = x64.RDX;
+    export const RBX = x64.RBX;
+    export const RSP = x64.RSP;
+    export const RBP = x64.RBP;
+    export const RSI = x64.RSI;
+    export const RDI = x64.RDI;
+    export const R8  = x64.R8;
+    export const R9  = x64.R9;
+    export const R10 = x64.R10;
+    export const R11 = x64.R11;
+    export const R12 = x64.R12;
+    export const R13 = x64.R13;
+    export const R14 = x64.R14;
+    export const R15 = x64.R15;
+
+    
+    export const EAX = x64.EAX;
+    export const ECX = x64.ECX;
+    export const EDX = x64.EDX;
+    export const EBX = x64.EBX;
+    export const ESP = x64.ESP;
+    export const EBP = x64.EBP;
+    export const ESI = x64.ESI;
+    export const EDI = x64.EDI;
+    export const R8D  = x64.R8D;
+    export const R9D  = x64.R9D;
+    export const R10D = x64.R10D;
+    export const R11D = x64.R11D;
+    export const R12D = x64.R12D;
+    export const R13D = x64.R13D;
+    export const R14D = x64.R14D;
+    export const R15D = x64.R15D;
+
+    
+    export const AX = x64.AX;
+    export const CX = x64.CX;
+    export const DX = x64.DX;
+    export const BX = x64.BX;
+    export const SP = x64.SP;
+    export const BP = x64.BP;
+    export const SI = x64.SI;
+    export const DI = x64.DI;
+    export const R8W  = x64.R8W;
+    export const R9W  = x64.R9W;
+    export const R10W = x64.R10W;
+    export const R11W = x64.R11W;
+    export const R12W = x64.R12W;
+    export const R13W = x64.R13W;
+    export const R14W = x64.R14W;
+    export const R15W = x64.R15W;
+
+    
+    export const AL = x64.AL;
+    export const CL = x64.CL;
+    export const DL = x64.DL;
+    export const BL = x64.BL;
+    export const AH = x64.AH;
+    export const CH = x64.CH;
+    export const DH = x64.DH;
+    export const BH = x64.BH;
+    export const SPL = x64.SPL;
+    export const BPL = x64.BPL;
+    export const SIL = x64.SIL;
+    export const DIL = x64.DIL;
+    export const R8B  = x64.R8B;
+    export const R9B  = x64.R9B;
+    export const R10B = x64.R10B;
+    export const R11B = x64.R11B;
+    export const R12B = x64.R12B;
+    export const R13B = x64.R13B;
+    export const R14B = x64.R14B;
+    export const R15B = x64.R15B;
+
+    
+    
+    
+    export const RIP = 16;
+
+    
+    export const RFLAGS = 0x300;
+
+    export const ES = x64.SEG_ES;
+    export const CS = x64.SEG_CS;
+    export const SS = x64.SEG_SS;
+    export const DS = x64.SEG_DS;
+    export const FS = x64.SEG_FS;
+    export const GS = x64.SEG_GS;
+
+    
+
+    
+    export fn base(int reg) { return reg & 7; }
+
+    
+    export fn ext(int reg) { return (reg >> 3) & 1; }
+
+    
+    
+    export fn ext2(int reg) { return (reg >> 4) & 1; }
+
+    export fn is_high_byte(int reg) {
+        return (reg & 0xF00) == 0x100;
+    }
+
+    export fn is_rex_byte(int reg) {
+        return (reg & 0xF00) == 0x200;
+    }
+
+    export fn is_extended(int reg) {
+        if (reg >= 8 && reg <= 15) { return 1; }
+        return 0;
+    }
+
+    
+    export fn needs_rex(int reg) {
+        if (is_extended(reg) != 0) { return 1; }
+        if (is_rex_byte(reg) != 0) { return 1; }
+        return 0;
+    }
+
+    export fn is_gpr(int reg) {
+        if (reg >= 0 && reg <= 15) { return 1; }
+        if (is_high_byte(reg) != 0) { return 1; }
+        if (is_rex_byte(reg) != 0) { return 1; }
+        return 0;
+    }
+
+    export fn is_byte(int reg) {
+        if (reg >= 0 && reg <= 15) { return 1; }
+        if (is_high_byte(reg) != 0) { return 1; }
+        if (is_rex_byte(reg) != 0) { return 1; }
+        return 0;
+    }
+
+    
+    
+    
+    
+    
+    export fn check_gpr(int width, int reg) {
+        x64.check_width(width);
+        if (width == 8) {
+            if (reg >= 0 && reg <= 3) { return; }
+            if (reg >= 8 && reg <= 15) { return; }
+            if (is_high_byte(reg) != 0) {
+                if ((reg & 7) <= 3) { abort("x64r: invalid high-byte register"); }
+                return;
+            }
+            if (is_rex_byte(reg) != 0) {
+                if ((reg & 7) < 4) { abort("x64r: invalid REX byte register"); }
+                return;
+            }
+            abort("x64r: invalid 8-bit register");
+        }
+        x64.check_gpr(reg);
+    }
+
+    
+    export fn check_byte_pair(int width, int a, int b) {
+        if (width != 8) { return; }
+        if (is_high_byte(a) != 0 && needs_rex(b) != 0) {
+            abort("x64r: high-byte register cannot be used with rex-required register");
+        }
+        if (is_high_byte(b) != 0 && needs_rex(a) != 0) {
+            abort("x64r: high-byte register cannot be used with rex-required register");
+        }
+    }
+
+    export fn check_segment(int seg) {
+        x64.check_segment_reg(seg);
+    }
+
+    
+    export fn gpr(int width, int n) {
+        x64.check_width(width);
+        if (n < 0 || n > 15) {
+            abort("x64r: register number must be 0..15");
+        }
+        if (width == 8) {
+            if (n <= 3) { return n; }
+            if (n <= 7) { return 0x200 | n; }
+            return n;
+        }
+        return n;
+    }
+}

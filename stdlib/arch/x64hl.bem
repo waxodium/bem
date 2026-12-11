@@ -1,0 +1,229 @@
+include "stdlib/arch/x64asm.bem";
+include "stdlib/arch/x64r.bem";
+include "stdlib/arch/x64op.bem";
+include "stdlib/arch/x64o.bem";
+include "stdlib/arch/x64c.bem";
+
+as x64hl {
+
+    
+    
+    
+
+    export fn prologue() {
+        x64asm.push(x64op.reg(x64r.RBP, 64));
+        x64asm.mov(x64op.reg(x64r.RBP, 64), x64op.reg(x64r.RSP, 64));
+    }
+
+    export fn epilogue() {
+        x64asm.mov(x64op.reg(x64r.RSP, 64), x64op.reg(x64r.RBP, 64));
+        x64asm.pop(x64op.reg(x64r.RBP, 64));
+        x64asm.ret();
+    }
+
+    export fn frame(int size) {
+        if (size < 0) { abort("x64hl: frame size must be non-negative"); return; }
+        x64asm.sub(x64op.reg(x64r.RSP, 64), x64op.imm(size));
+    }
+
+    export fn unframe() {
+        x64asm.mov(x64op.reg(x64r.RSP, 64), x64op.reg(x64r.RBP, 64));
+    }
+
+    export fn leave() { x64asm.leave(); }
+
+    export fn ret() { x64asm.ret(); }
+
+    export fn ret_imm(int imm) { x64asm.ret_imm16(imm); }
+
+    
+    
+    
+
+    export fn zero(int reg) {
+        x64r.check_gpr(64, reg);
+        x64asm.xor(x64op.reg(reg, 64), x64op.reg(reg, 64));
+    }
+
+    export fn zero_w(int width, int reg) {
+        x64r.check_gpr(width, reg);
+        x64asm.xor(x64op.reg(reg, width), x64op.reg(reg, width));
+    }
+
+    export fn load_imm(int width, int reg, int value) {
+        x64r.check_gpr(width, reg);
+        x64asm.mov(x64op.reg(reg, width), x64op.imm(value));
+    }
+
+    export fn load_imm64(int reg, int value) { load_imm(64, reg, value); }
+
+    export fn load_mem(int width, int reg, int base, int disp) {
+        x64r.check_gpr(width, reg);
+        x64r.check_gpr(64, base);
+        if (disp == 0) {
+            x64asm.mov(x64op.reg(reg, width), x64op.memw(x64o.mem(base), width));
+            return;
+        }
+        x64asm.mov(x64op.reg(reg, width), x64op.memw(x64o.mem_disp(base, disp), width));
+    }
+
+    export fn load_mem64(int reg, int base, int disp) { load_mem(64, reg, base, disp); }
+
+    export fn store_mem(int width, int base, int reg, int disp) {
+        x64r.check_gpr(64, base);
+        x64r.check_gpr(width, reg);
+        if (disp == 0) {
+            x64asm.mov(x64op.memw(x64o.mem(base), width), x64op.reg(reg, width));
+            return;
+        }
+        x64asm.mov(x64op.memw(x64o.mem_disp(base, disp), width), x64op.reg(reg, width));
+    }
+
+    export fn store_mem64(int base, int reg, int disp) { store_mem(64, base, reg, disp); }
+
+    export fn add_mem(int width, int reg, int base, int disp) {
+        x64r.check_gpr(width, reg);
+        x64r.check_gpr(64, base);
+        if (disp == 0) {
+            x64asm.add(x64op.reg(reg, width), x64op.memw(x64o.mem(base), width));
+            return;
+        }
+        x64asm.add(x64op.reg(reg, width), x64op.memw(x64o.mem_disp(base, disp), width));
+    }
+
+    export fn add_mem64(int reg, int base, int disp) { add_mem(64, reg, base, disp); }
+
+    export fn sub_mem(int width, int reg, int base, int disp) {
+        x64r.check_gpr(width, reg);
+        x64r.check_gpr(64, base);
+        if (disp == 0) {
+            x64asm.sub(x64op.reg(reg, width), x64op.memw(x64o.mem(base), width));
+            return;
+        }
+        x64asm.sub(x64op.reg(reg, width), x64op.memw(x64o.mem_disp(base, disp), width));
+    }
+
+    export fn sub_mem64(int reg, int base, int disp) { sub_mem(64, reg, base, disp); }
+
+    
+    
+    
+
+    
+    export fn mov(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        x64asm.mov(dst, src);
+    }
+
+    export fn movabs(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        x64asm.movabs(dst, src);
+    }
+
+    export fn movzx(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        x64asm.movzx(dst, src);
+    }
+
+    export fn movsx(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        x64asm.movsx(dst, src);
+    }
+
+    export fn movsxd(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        x64asm.movsxd(dst, src);
+    }
+
+    export fn lea(int dst, int src) {
+        x64op.check(dst); x64op.check(src);
+        x64asm.lea(dst, src);
+    }
+
+    export fn xchg(int a, int b) {
+        x64op.check(a); x64op.check(b);
+        x64asm.xchg(a, b);
+    }
+
+    export fn bswap(int op) {
+        x64op.check(op);
+        x64asm.bswap(op);
+    }
+
+    
+    export fn add(int dst, int src) { x64op.check(dst); x64op.check(src); x64asm.add(dst, src); }
+    export fn sub(int dst, int src) { x64op.check(dst); x64op.check(src); x64asm.sub(dst, src); }
+    export fn adc(int dst, int src) { x64op.check(dst); x64op.check(src); x64asm.adc(dst, src); }
+    export fn sbb(int dst, int src) { x64op.check(dst); x64op.check(src); x64asm.sbb(dst, src); }
+    export fn and(int dst, int src) { x64op.check(dst); x64op.check(src); x64asm.and(dst, src); }
+    export fn or(int dst, int src) { x64op.check(dst); x64op.check(src); x64asm.or(dst, src); }
+    export fn xor(int dst, int src) { x64op.check(dst); x64op.check(src); x64asm.xor(dst, src); }
+    export fn cmp(int dst, int src) { x64op.check(dst); x64op.check(src); x64asm.cmp(dst, src); }
+    export fn test(int dst, int src) { x64op.check(dst); x64op.check(src); x64asm.test(dst, src); }
+
+    export fn inc(int op) { x64op.check(op); x64asm.inc(op); }
+    export fn dec(int op) { x64op.check(op); x64asm.dec(op); }
+    export fn neg(int op) { x64op.check(op); x64asm.neg(op); }
+    export fn not(int op) { x64op.check(op); x64asm.not(op); }
+
+    export fn mul(int op) { x64op.check(op); x64asm.mul(op); }
+    export fn div(int op) { x64op.check(op); x64asm.div(op); }
+    export fn idiv(int op) { x64op.check(op); x64asm.idiv(op); }
+    export fn imul(int dst, int src) { x64op.check(dst); x64op.check(src); x64asm.imul(dst, src); }
+
+    
+    export fn shl(int dst, int src) { x64op.check(dst); x64op.check(src); x64asm.shl(dst, src); }
+    export fn shr(int dst, int src) { x64op.check(dst); x64op.check(src); x64asm.shr(dst, src); }
+    export fn sar(int dst, int src) { x64op.check(dst); x64op.check(src); x64asm.sar(dst, src); }
+    export fn rol(int dst, int src) { x64op.check(dst); x64op.check(src); x64asm.rol(dst, src); }
+    export fn ror(int dst, int src) { x64op.check(dst); x64op.check(src); x64asm.ror(dst, src); }
+    export fn sal(int dst, int src) { shl(dst, src); }
+    export fn shl1(int dst) { x64op.check(dst); x64asm.shl1(dst); }
+
+    
+    export fn bt(int dst, int src) { x64op.check(dst); x64op.check(src); x64asm.bt(dst, src); }
+    export fn bts(int dst, int src) { x64op.check(dst); x64op.check(src); x64asm.bts(dst, src); }
+    export fn btr(int dst, int src) { x64op.check(dst); x64op.check(src); x64asm.btr(dst, src); }
+    export fn btc(int dst, int src) { x64op.check(dst); x64op.check(src); x64asm.btc(dst, src); }
+
+    
+    export fn cmov(int cc, int dst, int src) { x64op.check(dst); x64op.check(src); x64asm.cmov(cc, dst, src); }
+    export fn setcc(int cc, int dst) { x64op.check(dst); x64asm.setcc(cc, dst); }
+
+    
+    export fn push(int op) { x64op.check(op); x64asm.push(op); }
+    export fn pop(int op) { x64op.check(op); x64asm.pop(op); }
+    export fn pushfq() { x64asm.pushfq(); }
+    export fn popfq() { x64asm.popfq(); }
+    export fn enter(int a, int b) { x64asm.enter(a, b); }
+
+    
+    export fn jmp(int op) { x64op.check(op); x64asm.jmp(op); }
+    export fn jmp_rel(int disp) { x64asm.jmp_rel(disp); }
+    export fn jmp_to(int target) { x64asm.jmp_to(target); }
+    export fn call(int op) { x64op.check(op); x64asm.call(op); }
+    export fn call_rel(int disp) { x64asm.call_rel(disp); }
+    export fn call_to(int target) { x64asm.call_to(target); }
+    export fn jcc(int cc, int disp) { x64asm.jcc(cc, disp); }
+    export fn jcc_to(int cc, int target) { x64asm.jcc_to(cc, target); }
+    export fn jcc8(int cc, int disp) { x64asm.jcc8(cc, disp); }
+    export fn jcc8_to(int cc, int target) { x64asm.jcc8_to(cc, target); }
+
+    
+    export fn syscall() { x64asm.syscall(); }
+    export fn cpuid() { x64asm.cpuid(); }
+    export fn rdtsc() { x64asm.rdtsc(); }
+    export fn nop() { x64asm.nop(); }
+    export fn pause() { x64asm.pause(); }
+    export fn int3() { x64asm.int3(); }
+    export fn ud2() { x64asm.ud2(); }
+    export fn hlt() { x64asm.hlt(); }
+    export fn clc() { x64asm.clc(); }
+    export fn stc() { x64asm.stc(); }
+    export fn cld() { x64asm.cld(); }
+    export fn std() { x64asm.std(); }
+    export fn mfence() { x64asm.mfence(); }
+    export fn lfence() { x64asm.lfence(); }
+    export fn sfence() { x64asm.sfence(); }
+    export fn lock() { x64asm.lock(); }
+}

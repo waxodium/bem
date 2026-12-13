@@ -1,8 +1,8 @@
-include "stdlib/arch/x64.bem";
-include "stdlib/arch/x64r.bem";
-include "stdlib/arch/x64o.bem";
-include "stdlib/arch/x64i.bem";
-include "stdlib/arch/x64c.bem";
+import { x64.ALU_ADC,x64.ALU_ADD,x64.ALU_AND,x64.ALU_CMP,x64.ALU_OR,x64.ALU_SBB,x64.ALU_SUB,x64.ALU_XOR,x64.check_disp32,x64.check_disp8,x64.check_width,x64.i32,x64.i8,x64.lock,x64.modrm,x64.operand_size,x64.requires_rex_byte,x64.rex,x64.u16,x64.u32,x64.u64,x64.u8 } from "./x64.bem";
+import { x64r.base,x64r.check_gpr,x64r.ext } from "./x64r.bem";
+import { x64o.mem_disp } from "./x64o.bem";
+import { x64i.check_imm,x64i.check_simm32,x64i.check_u8,x64i.encode_rm,x64i.encode_rm0f,x64i.encode_rm0f_imm8,x64i.encode_rm_ext,x64i.encode_rm_ext0f_imm8,x64i.encode_rm_ext_default64,x64i.encode_rm_imm,x64i.encode_rm_reg_imm,x64i.encode_rm_srcbyte } from "./x64i.bem";
+import { x64c.cmov_rm,x64c.cmov_rr,x64c.jcc_rel,x64c.jcc_rel8,x64c.jcc_rel8_to,x64c.jcc_rel_to,x64c.setcc_m,x64c.setcc_r } from "./x64c.bem";
 
 as x64a {
 

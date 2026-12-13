@@ -1,8 +1,7 @@
-include "stdlib/arch/x64asm.bem";
-include "stdlib/arch/x64r.bem";
-include "stdlib/arch/x64op.bem";
-include "stdlib/arch/x64o.bem";
-include "stdlib/arch/x64c.bem";
+import { x64asm.adc,x64asm.add,x64asm.and,x64asm.bswap,x64asm.bt,x64asm.btc,x64asm.btr,x64asm.bts,x64asm.call,x64asm.call_rel,x64asm.call_to,x64asm.clc,x64asm.cld,x64asm.cmov,x64asm.cmp,x64asm.cpuid,x64asm.dec,x64asm.div,x64asm.enter,x64asm.hlt,x64asm.idiv,x64asm.imul,x64asm.inc,x64asm.int3,x64asm.jcc,x64asm.jcc8,x64asm.jcc8_to,x64asm.jcc_to,x64asm.jmp,x64asm.jmp_rel,x64asm.jmp_to,x64asm.lea,x64asm.leave,x64asm.lfence,x64asm.lock,x64asm.mfence,x64asm.mov,x64asm.movabs,x64asm.movsx,x64asm.movsxd,x64asm.movzx,x64asm.mul,x64asm.neg,x64asm.nop,x64asm.not,x64asm.or,x64asm.pause,x64asm.pop,x64asm.popfq,x64asm.push,x64asm.pushfq,x64asm.rdtsc,x64asm.ret,x64asm.ret_imm16,x64asm.rol,x64asm.ror,x64asm.sar,x64asm.sbb,x64asm.setcc,x64asm.sfence,x64asm.shl,x64asm.shl1,x64asm.shr,x64asm.stc,x64asm.std,x64asm.sub,x64asm.syscall,x64asm.test,x64asm.ud2,x64asm.xchg,x64asm.xor } from "./x64asm.bem";
+import { x64r.check_gpr,x64r.RBP,x64r.RSP } from "./x64r.bem";
+import { x64op.check,x64op.imm,x64op.memw,x64op.reg } from "./x64op.bem";
+import { x64o.mem,x64o.mem_disp } from "./x64o.bem";
 
 as x64hl {
 

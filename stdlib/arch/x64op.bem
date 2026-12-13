@@ -1,6 +1,5 @@
-include "stdlib/arch/x64.bem";
-include "stdlib/arch/x64r.bem";
-include "stdlib/arch/x64o.bem";
+import { x64r.check_gpr } from "./x64r.bem";
+import { x64o.check,x64o.width_of,x64o.with_width } from "./x64o.bem";
 
 as x64op {
 

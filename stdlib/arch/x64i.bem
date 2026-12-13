@@ -1,6 +1,6 @@
-include "stdlib/arch/x64.bem";
-include "stdlib/arch/x64r.bem";
-include "stdlib/arch/x64o.bem";
+import { x64.check_byte_reg,x64.check_gpr,x64.check_width,x64.i32,x64.i8,x64.imm,x64.is_high_byte_reg,x64.mem_base,x64.modrm,x64.operand_size,x64.requires_rex_byte,x64.rex,x64.rex_mem,x64.sib,x64.u16,x64.u32,x64.u64,x64.u8 } from "./x64.bem";
+import { x64r.check_byte_pair,x64r.check_gpr } from "./x64r.bem";
+import { x64o.base_of,x64o.check,x64o.disp_of,x64o.index_of,x64o.KIND_BASE,x64o.kind_of,x64o.KIND_RIP,x64o.KIND_SIB,x64o.NONE,x64o.scale_code_of,x64o.width_of } from "./x64o.bem";
 
 as x64i {
     fn gpr_for_width(int width, int reg) {

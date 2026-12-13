@@ -3,126 +3,135 @@
 ErrorCtx *error_ctx;
 
 _Noreturn void error_raise(void) {
-    if (error_ctx) longjmp(error_ctx->jb, 1);
-    exit(1);
+  if (error_ctx)
+    longjmp(error_ctx->jb, 1);
+  exit(1);
 }
 
-static void report_v(const char *path, int line, int col, const char *fmt, va_list ap) {
-    fprintf(stderr, "bem: %s:%d:%d: error: ", path, line, col);
-    vfprintf(stderr, fmt, ap);
-    fputc('\n', stderr);
+static void report_v(const char *path, int line, int col, const char *fmt,
+                     va_list ap) {
+  fprintf(stderr, "bem: %s:%d:%d: error: ", path, line, col);
+  vfprintf(stderr, fmt, ap);
+  fputc('\n', stderr);
 }
 
 static void message_v(const char *prefix, const char *fmt, va_list ap) {
-    fputs(prefix, stderr);
-    vfprintf(stderr, fmt, ap);
-    fputc('\n', stderr);
+  fputs(prefix, stderr);
+  vfprintf(stderr, fmt, ap);
+  fputc('\n', stderr);
 }
 
 void bem_err(const char *fmt, ...) {
-    va_list ap;
-    va_start(ap, fmt);
-    vfprintf(stderr, fmt, ap);
-    va_end(ap);
+  va_list ap;
+  va_start(ap, fmt);
+  vfprintf(stderr, fmt, ap);
+  va_end(ap);
 }
 
 void cli_error(const char *fmt, ...) {
-    va_list ap;
-    va_start(ap, fmt);
-    message_v("bem: ", fmt, ap);
-    va_end(ap);
+  va_list ap;
+  va_start(ap, fmt);
+  message_v("bem: ", fmt, ap);
+  va_end(ap);
 }
 
 void cli_usage(void) {
-    fputs(
-        "Usage: bem <command> [<args>]\n"
-        "\n"
-        "Compiler Commands:\n"
-        "    build           Compile bem source code\n"
-        "    token           Dump Lexer tokens from source code\n"
-        "    uncomment       Remove comments from BEM source (keeps TODO)\n"
-        "\n"
-        "General Commands:\n"
-        "    version         Display version and exit\n"
-        "    help            Display help and exit\n",
-        stdout);
+  fputs(
+      "Usage: bem <command> [<args>]\n"
+      "\n"
+      "Compiler Commands:\n"
+      "    build           Compile entry file; discover imports automatically\n"
+      "    compile         Compile entry file; use only explicitly supplied "
+      "dependencies\n"
+      "    token           Dump Lexer tokens from source code\n"
+      "    uncomment       Remove comments from BEM source (keeps TODO)\n"
+      "\n"
+      "General Commands:\n"
+      "    version         Display version and exit\n"
+      "    help            Display help and exit\n",
+      stdout);
 }
 
-void cli_version(void) {
-    fprintf(stdout, "bem %s\n", BVERSION);
+void cli_version(void) { fprintf(stdout, "bem %s\n", BVERSION); }
+
+ErrorStatus lex_verror(const char *path, int line, int col, enum ErrorCode code,
+                       const char *fmt, va_list ap) {
+  (void)code;
+  report_v(path, line, col, fmt, ap);
+  return ERR_LEX;
 }
 
-ErrorStatus lex_verror(const char *path, int line, int col, enum ErrorCode code, const char *fmt, va_list ap) {
-    (void)code;
-    report_v(path, line, col, fmt, ap);
-    return ERR_LEX;
+ErrorStatus lex_error(const char *path, int line, int col, enum ErrorCode code,
+                      const char *fmt, ...) {
+  va_list ap;
+  va_start(ap, fmt);
+  ErrorStatus status = lex_verror(path, line, col, code, fmt, ap);
+  va_end(ap);
+  return status;
 }
 
-ErrorStatus lex_error(const char *path, int line, int col, enum ErrorCode code, const char *fmt, ...) {
-    va_list ap;
-    va_start(ap, fmt);
-    ErrorStatus status = lex_verror(path, line, col, code, fmt, ap);
-    va_end(ap);
-    return status;
+_Noreturn void parse_verror(const char *path, int line, int col,
+                            enum ErrorCode code, const char *fmt, va_list ap) {
+  (void)code;
+  report_v(path, line, col, fmt, ap);
+  error_raise();
 }
 
-_Noreturn void parse_verror(const char *path, int line, int col, enum ErrorCode code, const char *fmt, va_list ap) {
-    (void)code;
-    report_v(path, line, col, fmt, ap);
-    error_raise();
+_Noreturn void parse_error(const char *path, int line, int col,
+                           enum ErrorCode code, const char *fmt, ...) {
+  va_list ap;
+  va_start(ap, fmt);
+  parse_verror(path, line, col, code, fmt, ap);
+  va_end(ap);
+  error_raise();
 }
 
-_Noreturn void parse_error(const char *path, int line, int col, enum ErrorCode code, const char *fmt, ...) {
-    va_list ap;
-    va_start(ap, fmt);
-    parse_verror(path, line, col, code, fmt, ap);
-    va_end(ap);
-    error_raise();
+_Noreturn void codegen_error(Interp *interp, int line, int col,
+                             enum ErrorCode code, const char *fmt, ...) {
+  va_list ap;
+  (void)code;
+  va_start(ap, fmt);
+  report_v(interp->source_path, line, col, fmt, ap);
+  va_end(ap);
+  error_raise();
 }
 
-_Noreturn void codegen_error(Interp *interp, int line, int col, enum ErrorCode code, const char *fmt, ...) {
-    va_list ap;
-    (void)code;
-    va_start(ap, fmt);
-    report_v(interp->source_path, line, col, fmt, ap);
-    va_end(ap);
-    error_raise();
+_Noreturn void runtime_error(Interp *interp, int line, int col,
+                             enum ErrorCode code, const char *fmt, ...) {
+  va_list ap;
+  (void)code;
+  va_start(ap, fmt);
+  report_v(interp->source_path, line, col, fmt, ap);
+  va_end(ap);
+  error_raise();
 }
 
-_Noreturn void runtime_error(Interp *interp, int line, int col, enum ErrorCode code, const char *fmt, ...) {
-    va_list ap;
-    (void)code;
-    va_start(ap, fmt);
-    report_v(interp->source_path, line, col, fmt, ap);
-    va_end(ap);
-    error_raise();
-}
-
-_Noreturn void io_error(const char *path, enum ErrorCode code, const char *fmt, ...) {
-    va_list ap;
-    (void)path;
-    (void)code;
-    va_start(ap, fmt);
-    message_v("bem: ", fmt, ap);
-    va_end(ap);
-    error_raise();
+_Noreturn void io_error(const char *path, enum ErrorCode code, const char *fmt,
+                        ...) {
+  va_list ap;
+  (void)path;
+  (void)code;
+  va_start(ap, fmt);
+  message_v("bem: ", fmt, ap);
+  va_end(ap);
+  error_raise();
 }
 
 _Noreturn void error_exit(enum ErrorCode code, const char *fmt, ...) {
-    va_list ap;
-    (void)code;
-    va_start(ap, fmt);
-    message_v("bem: ", fmt, ap);
-    va_end(ap);
-    exit(1);
+  va_list ap;
+  (void)code;
+  va_start(ap, fmt);
+  message_v("bem: ", fmt, ap);
+  va_end(ap);
+  exit(1);
 }
 
 void error_warn(enum ErrorCode code, const char *fmt, ...) {
-    va_list ap;
-    (void)code;
-    va_start(ap, fmt);
-    message_v("bem: warning: ", fmt, ap);
-    va_end(ap);
+  va_list ap;
+  (void)code;
+  va_start(ap, fmt);
+  message_v("bem: warning: ", fmt, ap);
+  va_end(ap);
 }
 
 static const char *const ERROR_STRINGS[ERR_MAX] = {
@@ -157,6 +166,7 @@ static const char *const ERROR_STRINGS[ERR_MAX] = {
     [ERR_PARSE_IMPORT_DUP] = ERR_MSG_PARSE_IMPORT_DUP,
     [ERR_PARSE_IMPORT_STRING] = ERR_MSG_PARSE_IMPORT_STRING,
     [ERR_PARSE_MODULE_EXPORT] = ERR_MSG_PARSE_MODULE_EXPORT,
+    [ERR_PARSE_MODULE_NOT_SUPPLIED] = ERR_MSG_PARSE_MODULE_NOT_SUPPLIED,
     [ERR_PARSE_EXPORT_TARGET] = ERR_MSG_PARSE_EXPORT_TARGET,
 
     [ERR_RUNTIME_REQ_INT] = ERR_MSG_RUNTIME_REQ_INT,
@@ -231,34 +241,35 @@ static const char *const ERROR_STRINGS[ERR_MAX] = {
     [ERR_LIMIT_OUTPUT] = ERR_MSG_LIMIT_OUTPUT,
 
     [ERR_INTERNAL_CONSISTENCY] = ERR_MSG_INTERNAL_CONSISTENCY,
-    [ERR_UNSUPPORTED_FEATURE] = ERR_MSG_UNSUPPORTED_FEATURE
-};
+    [ERR_UNSUPPORTED_FEATURE] = ERR_MSG_UNSUPPORTED_FEATURE};
 
 const char *error_str(enum ErrorCode code) {
-    if (code <= 0 || code >= ERR_MAX) return ERR_MSG_INTERNAL_CONSISTENCY;
-    return ERROR_STRINGS[code];
+  if (code <= 0 || code >= ERR_MAX)
+    return ERR_MSG_INTERNAL_CONSISTENCY;
+  return ERROR_STRINGS[code];
 }
 
-bool error_is_fatal(ErrorStatus status) {
-    return status != ERR_NONE;
-}
+bool error_is_fatal(ErrorStatus status) { return status != ERR_NONE; }
 
 const char *error_category(enum ErrorCode code) {
-    if (code >= ERR_LEX_UNTERMINATED_LITERAL && code <= ERR_LEX_UNTERMINATED_COMMENT)
-        return "lex";
-    if (code >= ERR_PARSE_UNEXPECTED_EOF && code <= ERR_PARSE_EXPORT_TARGET)
-        return "parse";
-    if (code >= ERR_RUNTIME_REQ_INT && code <= ERR_RUNTIME_ABORT)
-        return "runtime";
-    if (code >= ERR_CODEGEN_UNKNOWN_WRITE && code <= ERR_CODEGEN_IMPORT_CIRCULAR)
-        return "codegen";
-    if (code >= ERR_IO_CREATE_FILE && code <= ERR_IO_SIZE_FILE)
-        return "io";
-    if (code >= ERR_LIMIT_TOO_LARGE && code <= ERR_LIMIT_OUTPUT)
-        return "limit";
-    if (code == ERR_INTERNAL_CONSISTENCY)
-        return "internal";
-    if (code == ERR_UNSUPPORTED_FEATURE)
-        return "unsupported";
-    return "unknown";
+  if (code >= ERR_LEX_UNTERMINATED_LITERAL &&
+      code <= ERR_LEX_UNTERMINATED_COMMENT)
+    return "lex";
+  if (code >= ERR_PARSE_UNEXPECTED_EOF && code <= ERR_PARSE_EXPORT_TARGET)
+    return "parse";
+  if (code == ERR_PARSE_MODULE_NOT_SUPPLIED)
+    return "parse";
+  if (code >= ERR_RUNTIME_REQ_INT && code <= ERR_RUNTIME_ABORT)
+    return "runtime";
+  if (code >= ERR_CODEGEN_UNKNOWN_WRITE && code <= ERR_CODEGEN_IMPORT_CIRCULAR)
+    return "codegen";
+  if (code >= ERR_IO_CREATE_FILE && code <= ERR_IO_SIZE_FILE)
+    return "io";
+  if (code >= ERR_LIMIT_TOO_LARGE && code <= ERR_LIMIT_OUTPUT)
+    return "limit";
+  if (code == ERR_INTERNAL_CONSISTENCY)
+    return "internal";
+  if (code == ERR_UNSUPPORTED_FEATURE)
+    return "unsupported";
+  return "unknown";
 }

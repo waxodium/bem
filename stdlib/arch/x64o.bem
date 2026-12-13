@@ -1,5 +1,4 @@
-include "stdlib/arch/x64.bem";
-include "stdlib/arch/x64r.bem";
+import { x64.check_disp32 } from "./x64.bem";
 
 as x64o {
 

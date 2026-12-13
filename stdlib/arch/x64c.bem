@@ -1,7 +1,5 @@
-include "stdlib/arch/x64.bem";
-include "stdlib/arch/x64r.bem";
-include "stdlib/arch/x64o.bem";
-include "stdlib/arch/x64i.bem";
+import { x64.check_disp32,x64.check_disp8,x64.check_width,x64.i32,x64.i8,x64.u8 } from "./x64.bem";
+import { x64i.encode_rm0f,x64i.encode_rm_ext0f } from "./x64i.bem";
 
 as x64c {
 

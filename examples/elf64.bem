@@ -1,0 +1,82 @@
+/*
+    This elf64 library does not contain any returning value,
+    everything here emit codes to produce a Linux x86_64
+    image.
+
+*/
+const ELF64_BASE      = 0x400000;
+const ELF64_EHDR_SIZE = 64;
+const ELF64_PHDR_SIZE = 56;
+const ELF64_CODE_OFF  = 0x78;       /* sizeof(Ehdr) + sizeof(Phdr) */
+const ELF64_PAGE      = 0x1000;
+
+const ELF64_PT_LOAD   = 1;
+const ELF64_PF_X      = 1;
+const ELF64_PF_W      = 2;
+const ELF64_PF_R      = 4;
+
+const X86_SYS_WRITE   = 1;
+const X86_SYS_EXIT    = 60;
+const X86_STDOUT      = 1;
+
+
+
+fn u8(int v)  { write<1> v; }
+fn u16(int v) { write<2> v; }
+fn u32(int v) { write<4> v; }
+fn u64(int v) { write<8> v; }
+
+
+
+// The elf head
+
+fn elf64_ident() {
+    write(0x7F);
+    write(b"ELF");
+    u8(2);      /* EI_CLASS      = ELFCLASS64 */
+    u8(1);      /* EI_DATA       = ELFDATA2LSB */
+    u8(1);      /* EI_VERSION    = EV_CURRENT */
+    u8(0);      /* EI_OSABI      = ELFOSABI_SYSV */
+    u8(0);      /* EI_ABIVERSION */
+    fill(7, 0); /* EI_PAD */
+}
+
+fn elf64_ehdr(int entry, int phoff, int phnum) {
+    elf64_ident();
+    u16(2);              /* e_type      = ET_EXEC */
+    u16(0x3E);           /* e_machine   = EM_X86_64 */
+    u32(1);              /* e_version   = EV_CURRENT */
+    u64(entry);          /* e_entry */
+    u64(phoff);          /* e_phoff */
+    u64(0);              /* e_shoff     = no section headers */
+    u32(0);              /* e_flags */
+    u16(ELF64_EHDR_SIZE);
+    u16(ELF64_PHDR_SIZE);
+    u16(phnum);
+    u16(64);             /* e_shentsize */
+    u16(0);              /* e_shnum */
+    u16(0);              /* e_shstrndx */
+}
+
+
+
+fn elf64_phdr_load(int offset, int vaddr, int filesz, int memsz, int flags) {
+    u32(ELF64_PT_LOAD);
+    u32(flags);
+    u64(offset);         /* p_offset */
+    u64(vaddr);          /* p_vaddr */
+    u64(vaddr);          /* p_paddr */
+    u64(filesz);         /* p_filesz */
+    u64(memsz);          /* p_memsz */
+    u64(ELF64_PAGE);     /* p_align */
+}
+
+
+// x86_64 encoder
+
+fn x86_mov_eax(int imm)    { write(0xB8); u32(imm); }
+fn x86_mov_edi(int imm)    { write(0xBF); u32(imm); }
+fn x86_mov_edx(int imm)    { write(0xBA); u32(imm); }
+fn x86_movabs_rsi(int imm) { write(0x48); write(0xBE); u64(imm); }
+fn x86_xor_edi_edi()       { write(0x31); write(0xFF); }
+fn x86_syscall()           { write(0x0F); write(0x05); }

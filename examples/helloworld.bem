@@ -1,0 +1,37 @@
+/*
+    Demonstration of Linux x86_64 Hello World program hand-written
+    in BEM.
+        
+    The image is a static ET_EXEC with one PT_LOAD segment holding two
+    syscalls which is write and exit.
+    
+    2026-12-06T17:22:00+07:00
+
+*/
+output "./hello";
+
+include "elf64.bem";
+
+
+const CODE_LEN = 36;                            /* bytes emitted below */
+const MSG_OFF  = ELF64_CODE_OFF + CODE_LEN;
+const MSG      = "Hello, World!\n";
+const MSG_LEN  = size(MSG);
+const IMAGE    = MSG_OFF + MSG_LEN;
+
+elf64_ehdr(ELF64_BASE + ELF64_CODE_OFF, ELF64_EHDR_SIZE, 1);
+elf64_phdr_load(0, ELF64_BASE, IMAGE, IMAGE, ELF64_PF_R | ELF64_PF_X);
+
+// write(1, MSG, MSG_LEN)
+x86_mov_eax(X86_SYS_WRITE);
+x86_mov_edi(X86_STDOUT);
+x86_movabs_rsi(ELF64_BASE + MSG_OFF);
+x86_mov_edx(MSG_LEN);
+x86_syscall();
+
+/* exit(0) */
+x86_mov_eax(X86_SYS_EXIT);
+x86_xor_edi_edi();
+x86_syscall();
+
+write(MSG);

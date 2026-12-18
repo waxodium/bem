@@ -124,23 +124,15 @@ int64_t as_int(Interp *interp, Value v, int line, int col, const char *what) {
   return v.i;
 }
 
-static void require_int(Interp *interp, Value v, int line, int col,
-                        const char *what) {
+static Value coerce(Interp *interp, Value v, Type ty, int line, int col) {
   (void)interp;
-  (void)v;
   (void)line;
   (void)col;
-  (void)what;
-}
-
-static Value coerce(Interp *interp, Value v, Type ty, int line, int col) {
   switch (ty.kind) {
   case TY_BOOL:
-    require_int(interp, v, line, col, "bool");
     return vbool(v.i != 0);
   case TY_INT:
   case TY_UINT: {
-    require_int(interp, v, line, col, "integer");
     int bits = ty.bits;
     if (bits == 0) {
       bits = 64;
@@ -278,14 +270,12 @@ static Value eval_binary(Interp *interp, Expr *e) {
   int line = e->line, col = e->col;
   if (e->op == SYM_AMPAMP || e->op == SYM_PIPEPIPE) {
     Value l = eval(interp, e->a);
-    require_int(interp, l, line, col, "logical operator");
     bool truth = l.i != 0;
     if (e->op == SYM_AMPAMP && !truth)
       return vbool(false);
     if (e->op == SYM_PIPEPIPE && truth)
       return vbool(true);
     Value r = eval(interp, e->b);
-    require_int(interp, r, line, col, "logical operator");
     return vbool(r.i != 0);
   }
 
@@ -450,7 +440,6 @@ Value eval(Interp *interp, Expr *e) {
 
 static void exec_if(Interp *interp, Stmt *s) {
   Value cond = eval(interp, s->e1);
-  require_int(interp, cond, s->e1->line, s->e1->col, "if condition");
   Scope sc;
   sc.parent = interp->scope;
   sc.vars = NULL;
@@ -589,7 +578,6 @@ void exec_stmt(Interp *interp, Stmt *s) {
       if (interp->returning)
         break;
       Value cond = eval(interp, s->e1);
-      require_int(interp, cond, s->e1->line, s->e1->col, "while condition");
       if (cond.i == 0)
         break;
       exec_loop_body(interp, s);
@@ -610,7 +598,6 @@ void exec_stmt(Interp *interp, Stmt *s) {
         break;
       if (s->e1) {
         Value cond = eval(interp, s->e1);
-        require_int(interp, cond, s->e1->line, s->e1->col, "for condition");
         if (cond.i == 0)
           break;
       }

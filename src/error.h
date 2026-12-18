@@ -72,8 +72,6 @@ typedef enum {
 #define ERR_MSG_PARSE_EXPORT_TARGET                                            \
   "expected 'fn', 'const' or 'as' after 'export'"
 
-#define ERR_MSG_RUNTIME_REQ_INT "%s requires an integer, got bytes"
-#define ERR_MSG_RUNTIME_REQ_BYTES "expected a bytes value"
 #define ERR_MSG_RUNTIME_DIVISION_ZERO "division by zero"
 #define ERR_MSG_RUNTIME_INT_OVERFLOW "integer overflow"
 #define ERR_MSG_RUNTIME_MODULO_ZERO "modulo by zero"
@@ -81,10 +79,6 @@ typedef enum {
 #define ERR_MSG_RUNTIME_INTERNAL "internal error: unknown %s operator"
 #define ERR_MSG_RUNTIME_NO_INPUT                                               \
   "read operation without an input resource (use include(...) first)"
-#define ERR_MSG_RUNTIME_READ_EOF_BYTES                                         \
-  "read past end of input resource (%zu bytes left)"
-#define ERR_MSG_RUNTIME_READ_EOF_BITS                                          \
-  "read past end of input resource (%zu bits left)"
 #define ERR_MSG_RUNTIME_FUNC_ARGS                                              \
   "function '%s' expects %zu argument(s), got %zu"
 #define ERR_MSG_RUNTIME_BUILTIN_ARITY "%s"
@@ -92,19 +86,12 @@ typedef enum {
 #define ERR_MSG_RUNTIME_ITERATION_LIMIT                                        \
   "loop iteration limit (%lld) exceeded - infinite compile-time loop?"
 #define ERR_MSG_RUNTIME_UNDEF_VAR "undefined variable '%s'"
-#define ERR_MSG_RUNTIME_INDEX_BYTES "indexing requires a bytes value"
-#define ERR_MSG_RUNTIME_INDEX_OUT_RANGE "index %lld out of range (0..%zu)"
-#define ERR_MSG_RUNTIME_SLICE_BYTES "slicing requires a bytes value"
-#define ERR_MSG_RUNTIME_SLICE_OUT_RANGE                                        \
-  "slice [%lld:%lld] out of range (0..%zu)"
 #define ERR_MSG_RUNTIME_UNDEF_FUNC "undefined function '%s'"
 #define ERR_MSG_RUNTIME_UNKNOWN_EXPR "internal error: unknown expression"
 #define ERR_MSG_RUNTIME_ASSIGN_INT "cannot assign an integer to bytes"
 #define ERR_MSG_RUNTIME_NEG_REPEAT "negative repeat count"
 #define ERR_MSG_RUNTIME_DUP_REGION "region '%s' declared twice"
 #define ERR_MSG_RUNTIME_TOO_MANY_REGIONS "too many regions (max %d)"
-#define ERR_MSG_RUNTIME_BYTES_EXPR                                             \
-  "expression statement produces bytes; use writebytes/write"
 #define ERR_MSG_RUNTIME_CONST_ASSIGN "cannot assign to constant '%s'"
 #define ERR_MSG_RUNTIME_DUP_VAR "variable '%s' is already declared in an enclosing scope"
 #define ERR_MSG_RUNTIME_UNKNOWN_STMT "internal error: unknown statement"
@@ -116,11 +103,9 @@ typedef enum {
 #define ERR_MSG_RUNTIME_OFFSET_REGION "offset() requires a region name"
 #define ERR_MSG_RUNTIME_NOT_REGION "'%s' is a bytes resource, not a region"
 #define ERR_MSG_RUNTIME_UNKNOWN_REGION "unknown region or resource '%s'"
-#define ERR_MSG_RUNTIME_SIZE_BYTES "size() requires a bytes value"
 #define ERR_MSG_RUNTIME_NEG_SEEKBITS "seekbits: negative bit position"
 #define ERR_MSG_RUNTIME_ABORT "abort()"
 
-#define ERR_MSG_CODEGEN_UNKNOWN_WRITE "unknown write mode"
 #define ERR_MSG_CODEGEN_NEG_FILL "negative fill count"
 #define ERR_MSG_CODEGEN_FILL_TOO_LARGE "fill count is too large"
 #define ERR_MSG_CODEGEN_FILL_BYTE "fill byte must be 0..255"
@@ -133,12 +118,6 @@ typedef enum {
 #define ERR_MSG_CODEGEN_INPUT_REQ "include(...) requires a string path"
 #define ERR_MSG_CODEGEN_INPUT_NUL "include path contains a NUL byte"
 #define ERR_MSG_CODEGEN_INPUT_LOAD "cannot load included resource"
-#define ERR_MSG_CODEGEN_READ_WIDTH "read<> width must be 1..8 bytes"
-#define ERR_MSG_CODEGEN_READBITS_WIDTH "readbits<> width must be 0..64"
-#define ERR_MSG_CODEGEN_WRITE_WIDTH "write<> width must be 0..8 bytes"
-#define ERR_MSG_CODEGEN_WRITEBITS_WIDTH "writebits<> width must be 0..64"
-#define ERR_MSG_CODEGEN_WRITE_RANGE                                            \
-  "write() takes one byte or a bytes value, %lld is out of range"
 #define ERR_MSG_CODEGEN_INCLUDE_CIRCULAR "circular inclusion of '%s'"
 #define ERR_MSG_CODEGEN_INCLUDE_LOAD "cannot load included source '%s'"
 #define ERR_MSG_CODEGEN_MODULE_LOAD "cannot load module '%s'"
@@ -198,32 +177,23 @@ enum ErrorCode {
   ERR_PARSE_MODULE_NOT_SUPPLIED,
   ERR_PARSE_EXPORT_TARGET,
 
-  ERR_RUNTIME_REQ_INT,
-  ERR_RUNTIME_REQ_BYTES,
   ERR_RUNTIME_DIVISION_ZERO,
   ERR_RUNTIME_INT_OVERFLOW,
   ERR_RUNTIME_MODULO_ZERO,
   ERR_RUNTIME_SHIFT_COUNT,
   ERR_RUNTIME_INTERNAL,
   ERR_RUNTIME_NO_INPUT,
-  ERR_RUNTIME_READ_EOF_BYTES,
-  ERR_RUNTIME_READ_EOF_BITS,
   ERR_RUNTIME_FUNC_ARGS,
   ERR_RUNTIME_BUILTIN_ARITY,
   ERR_RUNTIME_RECURSION_LIMIT,
   ERR_RUNTIME_ITERATION_LIMIT,
   ERR_RUNTIME_UNDEF_VAR,
-  ERR_RUNTIME_INDEX_BYTES,
-  ERR_RUNTIME_INDEX_OUT_RANGE,
-  ERR_RUNTIME_SLICE_BYTES,
-  ERR_RUNTIME_SLICE_OUT_RANGE,
   ERR_RUNTIME_UNDEF_FUNC,
   ERR_RUNTIME_UNKNOWN_EXPR,
   ERR_RUNTIME_ASSIGN_INT,
   ERR_RUNTIME_NEG_REPEAT,
   ERR_RUNTIME_DUP_REGION,
   ERR_RUNTIME_TOO_MANY_REGIONS,
-  ERR_RUNTIME_BYTES_EXPR,
   ERR_RUNTIME_CONST_ASSIGN,
   ERR_RUNTIME_DUP_VAR,
   ERR_RUNTIME_UNKNOWN_STMT,
@@ -233,11 +203,9 @@ enum ErrorCode {
   ERR_RUNTIME_OFFSET_REGION,
   ERR_RUNTIME_NOT_REGION,
   ERR_RUNTIME_UNKNOWN_REGION,
-  ERR_RUNTIME_SIZE_BYTES,
   ERR_RUNTIME_NEG_SEEKBITS,
   ERR_RUNTIME_ABORT,
 
-  ERR_CODEGEN_UNKNOWN_WRITE,
   ERR_CODEGEN_NEG_FILL,
   ERR_CODEGEN_FILL_TOO_LARGE,
   ERR_CODEGEN_FILL_BYTE,
@@ -250,11 +218,6 @@ enum ErrorCode {
   ERR_CODEGEN_INPUT_REQ,
   ERR_CODEGEN_INPUT_NUL,
   ERR_CODEGEN_INPUT_LOAD,
-  ERR_CODEGEN_READ_WIDTH,
-  ERR_CODEGEN_READBITS_WIDTH,
-  ERR_CODEGEN_WRITE_WIDTH,
-  ERR_CODEGEN_WRITEBITS_WIDTH,
-  ERR_CODEGEN_WRITE_RANGE,
   ERR_CODEGEN_INCLUDE_LOAD,
   ERR_CODEGEN_INCLUDE_CIRCULAR,
   ERR_CODEGEN_MODULE_LOAD,

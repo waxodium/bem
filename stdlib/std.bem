@@ -1,0 +1,160 @@
+// stdlib/std.bem - canonical standard library
+
+as std {
+  export const LITTLE = 0;
+  export const BIG = 1;
+  int _endian = LITTLE;
+
+  export fn set_endian(int mode) {
+    if (mode != LITTLE && mode != BIG) {
+      abort(1);
+    }
+    _endian = mode;
+  }
+
+  export fn tell() {
+    return bittell() / 8;
+  }
+
+  export fn seek(int byte_pos) {
+    seekbits(byte_pos * 8);
+  }
+
+  export fn skip(int byte_count) {
+    seekbits(bittell() + (byte_count * 8));
+  }
+
+  export fn alignto(int bit_boundary) {
+    if (bit_boundary <= 0) {
+      abort(2);
+    }
+    while (bittell() % bit_boundary != 0) {
+      bits(1, 0);
+    }
+  }
+
+  export fn flush() {
+    alignto(8);
+    return tell();
+  }
+
+  export fn align(int byte_boundary) {
+    if (byte_boundary <= 0) {
+      abort(3);
+    }
+    int _flush_result = flush();
+    while (tell() % byte_boundary != 0) {
+      bits(8, 0);
+    }
+  }
+
+  export fn fill(int count, int byte_val) {
+    if (count < 0) {
+      abort(4);
+    }
+    int _flush_result = flush();
+    repeat count {
+      bits(8, byte_val & 0xFF);
+    }
+  }
+
+  export fn pad(int target_byte_pos) {
+    int _flush_result = flush();
+    if (tell() < target_byte_pos) {
+      fill(target_byte_pos - tell(), 0);
+    }
+  }
+
+  export fn writebits(int width, uint val) {
+    if (width < 0 || width > 64) {
+      abort(5);
+    }
+    bits(width, val);
+  }
+
+  export fn write(int byte_width, uint val) {
+    if (byte_width < 0 || byte_width > 8) {
+      abort(6);
+    }
+    int _flush_result = flush();
+    if (_endian == LITTLE) {
+      for (int i = 0; i < byte_width; i += 1) {
+        bits(8, (val >> (i * 8)) & 0xFF);
+      }
+    } else {
+      for (int i = byte_width - 1; i >= 0; i -= 1) {
+        bits(8, (val >> (i * 8)) & 0xFF);
+      }
+    }
+  }
+
+  export fn readbits(int bit_pos, int width) {
+    if (width < 0 || width > 64) {
+      abort(7);
+    }
+    uint result = 0;
+    for (int i = 0; i < width; i += 1) {
+      int b = readbit(bit_pos + i);
+      if (b < 0) {
+        abort(8);
+      }
+      result = (result << 1) | b;
+    }
+    return result;
+  }
+
+  export fn read(int byte_pos, int byte_width) {
+    if (byte_width < 1 || byte_width > 8) {
+      abort(9);
+    }
+    uint result = 0;
+    if (_endian == LITTLE) {
+      for (int i = 0; i < byte_width; i += 1) {
+        uint b = readbits((byte_pos + i) * 8, 8);
+        result = result | (b << (i * 8));
+      }
+    } else {
+      for (int i = 0; i < byte_width; i += 1) {
+        uint b = readbits((byte_pos + i) * 8, 8);
+        result = (result << 8) | b;
+      }
+    }
+    return result;
+  }
+
+  export fn input_size() {
+    int bit_pos = 0;
+    while (readbit(bit_pos) >= 0) {
+      bit_pos = bit_pos + 8;
+    }
+    return bit_pos / 8;
+  }
+
+  export fn copy_input() {
+    int bit_pos = 0;
+    while (readbit(bit_pos) >= 0) {
+      bits(8, readbits(bit_pos, 8));
+      bit_pos = bit_pos + 8;
+    }
+  }
+}
+
+export const LITTLE = 0;
+export const BIG = 1;
+
+// Top-level wrappers for import and direct use.
+export fn set_endian(int mode) { std.set_endian(mode); }
+export fn tell() { return std.tell(); }
+export fn seek(int byte_pos) { std.seek(byte_pos); }
+export fn skip(int byte_count) { std.skip(byte_count); }
+export fn alignto(int bit_boundary) { std.alignto(bit_boundary); }
+export fn flush() { return std.flush(); }
+export fn align(int byte_boundary) { std.align(byte_boundary); }
+export fn fill(int count, int byte_val) { std.fill(count, byte_val); }
+export fn pad(int target_byte_pos) { std.pad(target_byte_pos); }
+export fn writebits(int width, uint val) { std.writebits(width, val); }
+export fn write(int byte_width, uint val) { std.write(byte_width, val); }
+export fn readbits(int bit_pos, int width) { return std.readbits(bit_pos, width); }
+export fn read(int byte_pos, int byte_width) { return std.read(byte_pos, byte_width); }
+export fn input_size() { return std.input_size(); }
+export fn copy_input() { std.copy_input(); }

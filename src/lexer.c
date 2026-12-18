@@ -30,8 +30,6 @@ const char *token_kind_name(TokKind kind) {
     return "INT";
   case TK_STRING:
     return "STRING";
-  case TK_BYTES:
-    return "BYTES";
   case TK_SYM:
     return "SYM";
   }
@@ -209,6 +207,7 @@ static void lex_number(Lexer *l, int line, int col) {
   uint64_t value = 0;
   bool any = false;
   bool overflow = false;
+  int digit_count = 0;
   for (;;) {
     char c = lex_peek(l);
     if (c == '_') {
@@ -220,6 +219,7 @@ static void lex_number(Lexer *l, int line, int col) {
     if (d < 0 || d >= base)
       break;
     any = true;
+    digit_count++;
     if (value > (UINT64_MAX - (uint64_t)d) / (uint64_t)base)
       overflow = true;
     else
@@ -256,6 +256,18 @@ static void lex_number(Lexer *l, int line, int col) {
   t.kind = TK_INT;
   t.ival = (int64_t)value;
   t.is_unsigned = uns;
+  if (base == 10)
+    t.width = 8;
+  else if (base == 2)
+    t.width = digit_count;
+  else if (base == 8)
+    t.width = digit_count * 3;
+  else
+    t.width = digit_count * 4;
+  if (t.width < 1)
+    t.width = 8;
+  if (t.width > 64)
+    t.width = 64;
   t.line = line;
   t.col = col;
   lex_push(l, t);
@@ -299,7 +311,7 @@ void lex_all(Lexer *l) {
 
     if (c == 'b' && lex_peek_at(l, 1) == '"') {
       lex_take(l);
-      lex_literal(l, TK_BYTES, line, col);
+      lex_literal(l, TK_STRING, line, col);
       continue;
     }
 

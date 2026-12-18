@@ -40,15 +40,6 @@ Value vbool(bool b) {
   return v;
 }
 
-Value vbytes(unsigned char *p, size_t n) {
-  Value v;
-  memset(&v, 0, sizeof v);
-  v.kind = V_BYTES;
-  v.b.p = p;
-  v.b.n = n;
-  return v;
-}
-
 static Binding *lookup_exact(Interp *interp, const char *name) {
   for (Scope *s = interp->scope; s; s = s->parent)
     for (Binding *b = s->vars; b; b = b->next)
@@ -126,39 +117,27 @@ static Region *find_cur_region(Interp *interp, const char *name) {
 }
 
 int64_t as_int(Interp *interp, Value v, int line, int col, const char *what) {
-  if (v.kind == V_BYTES)
-    runtime_error(interp, line, col, ERR_RUNTIME_REQ_INT,
-                  ERR_MSG_RUNTIME_REQ_INT, what);
+  (void)interp;
+  (void)line;
+  (void)col;
+  (void)what;
   return v.i;
 }
 
 static void require_int(Interp *interp, Value v, int line, int col,
                         const char *what) {
-  if (v.kind == V_BYTES)
-    runtime_error(interp, line, col, ERR_RUNTIME_REQ_INT,
-                  ERR_MSG_RUNTIME_REQ_INT, what);
+  (void)interp;
+  (void)v;
+  (void)line;
+  (void)col;
+  (void)what;
 }
 
 static Value coerce(Interp *interp, Value v, Type ty, int line, int col) {
   switch (ty.kind) {
-  case TY_BYTES:
-    if (v.kind != V_BYTES)
-      runtime_error(interp, line, col, ERR_RUNTIME_REQ_BYTES,
-                    ERR_MSG_RUNTIME_REQ_BYTES);
-    return v;
   case TY_BOOL:
     require_int(interp, v, line, col, "bool");
     return vbool(v.i != 0);
-  case TY_BYTE: {
-    require_int(interp, v, line, col, "byte");
-    int bits = ty.bits;
-    if (bits == 0) {
-      bits = 8;
-    }
-
-    return vint_typed((uint64_t)v.i, bits, true);
-  }
-
   case TY_INT:
   case TY_UINT: {
     require_int(interp, v, line, col, "integer");
@@ -342,50 +321,6 @@ void need_input(Interp *interp, int line, int col) {
                   ERR_MSG_RUNTIME_NO_INPUT);
 }
 
-int64_t read_fixed(Interp *interp, int width, int line, int col) {
-  need_input(interp, line, col);
-  if (interp->in_bit != 0) {
-    interp->in_bit = 0;
-    interp->in_pos++;
-  }
-
-  if (interp->in_pos + (size_t)width > interp->in_n)
-    runtime_error(interp, line, col, ERR_RUNTIME_READ_EOF_BYTES,
-                  ERR_MSG_RUNTIME_READ_EOF_BYTES,
-                  interp->in_n - interp->in_pos);
-  uint64_t v = 0;
-  if (interp->out.little) {
-    for (int i = 0; i < width; i++)
-      v |= (uint64_t)interp->in[interp->in_pos + (size_t)i] << (8 * i);
-  } else {
-    for (int i = 0; i < width; i++)
-      v = (v << 8) | (uint64_t)interp->in[interp->in_pos + (size_t)i];
-  }
-
-  interp->in_pos += (size_t)width;
-  return (int64_t)v;
-}
-
-int64_t read_bits(Interp *interp, int nbits, int line, int col) {
-  need_input(interp, line, col);
-  size_t bit_pos = interp->in_pos * 8 + interp->in_bit;
-  if (bit_pos + (size_t)nbits > interp->in_n * 8)
-    runtime_error(interp, line, col, ERR_RUNTIME_READ_EOF_BITS,
-                  ERR_MSG_RUNTIME_READ_EOF_BITS, interp->in_n * 8 - bit_pos);
-  uint64_t v = 0;
-  for (int i = 0; i < nbits; i++) {
-    unsigned byte = interp->in[interp->in_pos];
-    unsigned bit = (byte >> (7 - (unsigned)interp->in_bit)) & 1u;
-    v = (v << 1) | bit;
-    if (++interp->in_bit == 8) {
-      interp->in_bit = 0;
-      interp->in_pos++;
-    }
-  }
-
-  return (int64_t)v;
-}
-
 static Value call_function(Interp *interp, Expr *e, Fn *fn) {
   if (e->nargs != fn->nparams)
     runtime_error(interp, e->line, e->col, ERR_RUNTIME_FUNC_ARGS,
@@ -429,7 +364,9 @@ static Value call_function(Interp *interp, Expr *e, Fn *fn) {
   bool outer_returning = interp->returning;
   Value outer_ret = interp->ret;
   interp->returning = false;
-  interp->ret = vint(0);
+  Value _zr = vint(0);
+  _zr.bits = 0;
+  interp->ret = _zr;
   for (size_t i = 0; i < fn->body->nbody; i++) {
     exec_stmt(interp, fn->body->body[i]);
     if (interp->returning)
@@ -437,6 +374,7 @@ static Value call_function(Interp *interp, Expr *e, Fn *fn) {
   }
 
   Value result = vint(0);
+  result.bits = 0;
   if (interp->returning) {
     result = interp->ret;
   }
@@ -452,13 +390,34 @@ static Value call_function(Interp *interp, Expr *e, Fn *fn) {
 Value eval(Interp *interp, Expr *e) {
   switch (e->kind) {
   case E_INT:
-    return vint_typed((uint64_t)e->ival, 64, e->is_unsigned);
+    return vint_typed((uint64_t)e->ival, e->width > 0 ? e->width : 64,
+                      e->is_unsigned);
   case E_BOOL:
     return vbool(e->ival != 0);
-  case E_STRING:
-  case E_BYTES:
-    return vbytes(e->data, e->ndata);
+
   case E_IDENT: {
+    size_t nlen = strlen(e->name);
+    int is_off = 0, is_sz = 0;
+    if (nlen > 7 && !strcmp(e->name + nlen - 7, "_offset"))
+      is_off = 1;
+    else if (nlen > 5 && !strcmp(e->name + nlen - 5, "_size"))
+      is_sz = 1;
+    if (is_off || is_sz) {
+      size_t base_len = is_off ? nlen - 7 : nlen - 5;
+      char *base = xstrndup(e->name, base_len);
+      Region *r = find_cur_region(interp, base);
+      if (!r)
+        r = find_prev_region(interp, base);
+      if (r) {
+        free(base);
+        return vint(is_off ? r->off : r->size);
+      }
+      free(base);
+      if (interp->pass == 0)
+        return vint(0);
+      runtime_error(interp, e->line, e->col, ERR_RUNTIME_UNKNOWN_REGION,
+                    ERR_MSG_RUNTIME_UNKNOWN_REGION, e->name);
+    }
     Binding *b = lookup(interp, e->name);
     if (!b)
       runtime_error(interp, e->line, e->col, ERR_RUNTIME_UNDEF_VAR,
@@ -470,47 +429,6 @@ Value eval(Interp *interp, Expr *e) {
     return eval_unary(interp, e);
   case E_BINARY:
     return eval_binary(interp, e);
-  case E_META:
-    return builtin_meta(interp, e);
-  case E_READ_BYTES:
-    return builtin_read_bytes(interp, e);
-  case E_READ_BITS:
-    return builtin_read_bits(interp, e);
-
-  case E_INCLUDE:
-    return builtin_include(interp, e);
-
-  case E_INDEX: {
-    Value base = eval(interp, e->a);
-    Value idx = eval(interp, e->b);
-    if (base.kind != V_BYTES)
-      runtime_error(interp, e->line, e->col, ERR_RUNTIME_INDEX_BYTES,
-                    ERR_MSG_RUNTIME_INDEX_BYTES);
-    int64_t i = as_int(interp, idx, e->line, e->col, "index");
-    if (i < 0 || (uint64_t)i >= (uint64_t)base.b.n)
-      runtime_error(interp, e->line, e->col, ERR_RUNTIME_INDEX_OUT_RANGE,
-                    ERR_MSG_RUNTIME_INDEX_OUT_RANGE, (long long)i, base.b.n);
-    return vint((int64_t)base.b.p[i]);
-  }
-
-  case E_SLICE: {
-    Value base = eval(interp, e->a);
-    Value lo = eval(interp, e->b);
-    Value hi = eval(interp, e->c);
-    if (base.kind != V_BYTES)
-      runtime_error(interp, e->line, e->col, ERR_RUNTIME_SLICE_BYTES,
-                    ERR_MSG_RUNTIME_SLICE_BYTES);
-    int64_t a = as_int(interp, lo, e->line, e->col, "slice start");
-    int64_t b = as_int(interp, hi, e->line, e->col, "slice end");
-    if (a < 0 || b < a || (uint64_t)b > (uint64_t)base.b.n)
-      runtime_error(interp, e->line, e->col, ERR_RUNTIME_SLICE_OUT_RANGE,
-                    ERR_MSG_RUNTIME_SLICE_OUT_RANGE, (long long)a, (long long)b,
-                    base.b.n);
-    unsigned char *buf = xmalloc(xchecked_add((size_t)(b - a), 1));
-    memcpy(buf, base.b.p + a, (size_t)(b - a));
-    return vbytes(buf, (size_t)(b - a));
-  }
-
   case E_CALL: {
     bool handled = false;
     Value v = builtin_call(interp, e, &handled);
@@ -600,13 +518,6 @@ static int assign_binary_op(int op) {
 
 static Value apply_assign(Interp *interp, Stmt *s, Binding *b, Value rhs) {
   if (s->op == SYM_ASSIGN) {
-    if (b->type.kind == TY_BYTES) {
-      if (rhs.kind != V_BYTES)
-        runtime_error(interp, s->line, s->col, ERR_RUNTIME_ASSIGN_INT,
-                      ERR_MSG_RUNTIME_ASSIGN_INT);
-      return rhs;
-    }
-
     return coerce(interp, rhs, b->type, s->line, s->col);
   }
 
@@ -635,6 +546,7 @@ void exec_stmt(Interp *interp, Stmt *s) {
   case S_CONST:
   case S_VAR: {
     Value v = vint(0);
+    v.bits = 0;
     if (s->e1 != NULL) {
       v = eval(interp, s->e1);
     }
@@ -714,19 +626,24 @@ void exec_stmt(Interp *interp, Stmt *s) {
     break;
   }
 
-  case S_WRITE:
-  case S_FILL:
-  case S_PAD:
-  case S_SEEK:
-  case S_SKIP:
-  case S_ALIGN:
-  case S_ALIGNTO:
   case S_INCLUDE:
+    if (s->op == 2) {
+      size_t n = 0;
+      unsigned char *data = read_path_bytes(s->name, &n);
+      if (!data)
+        runtime_error(interp, s->line, s->col, ERR_RUNTIME_UNKNOWN_STMT,
+                      ERR_MSG_RUNTIME_UNKNOWN_STMT);
+      interp->in = data;
+      interp->in_n = n;
+      interp->in_pos = 0;
+      interp->in_bit = 0;
+      interp->has_input = true;
+      break;
+    }
     if (!stmt_emit_run(interp, s))
       runtime_error(interp, s->line, s->col, ERR_RUNTIME_UNKNOWN_STMT,
                     ERR_MSG_RUNTIME_UNKNOWN_STMT);
     break;
-
   case S_NAMESPACE: {
     const char *outer_ns = interp->ns;
     interp->ns = s->name;
@@ -826,10 +743,6 @@ void exec_stmt(Interp *interp, Stmt *s) {
   case S_OUTPUT:
     break;
 
-  case S_ENDIAN:
-    out_flush_bits(&interp->out);
-    interp->out.little = (s->op == 1);
-    break;
   case S_REGION: {
     if (find_cur_region(interp, s->name))
       runtime_error(interp, s->line, s->col, ERR_RUNTIME_DUP_REGION,
@@ -855,10 +768,23 @@ void exec_stmt(Interp *interp, Stmt *s) {
   }
 
   case S_EXPR: {
+    if (s->e1->kind == E_STRING) {
+      Expr *e = s->e1;
+      for (size_t i = 0; i < e->ndata; i++)
+        out_bits(&interp->out, e->data[i], 8);
+      break;
+    }
     Value v = eval(interp, s->e1);
-    if (v.kind == V_BYTES)
-      runtime_error(interp, s->line, s->col, ERR_RUNTIME_BYTES_EXPR,
-                    ERR_MSG_RUNTIME_BYTES_EXPR);
+    if (v.kind == V_BOOL) {
+      out_bits(&interp->out, (uint64_t)(v.i != 0), 1);
+      break;
+    }
+    int w = v.bits;
+    if (w <= 0)
+      break;
+    if (w > 64)
+      w = 64;
+    out_bits(&interp->out, (uint64_t)v.i, w);
     break;
   }
 
@@ -866,7 +792,9 @@ void exec_stmt(Interp *interp, Stmt *s) {
     if (s->e1 != NULL) {
       interp->ret = eval(interp, s->e1);
     } else {
-      interp->ret = vint(0);
+      Value _zr2 = vint(0);
+      _zr2.bits = 0;
+      interp->ret = _zr2;
     }
 
     interp->returning = true;
@@ -941,7 +869,7 @@ static void dump_tokens(const Lexer *lx) {
       bem_err("%lluu", (unsigned long long)(uint64_t)t->ival);
     } else if (t->kind == TK_INT) {
       bem_err("%lld", (long long)t->ival);
-    } else if (t->kind == TK_STRING || t->kind == TK_BYTES) {
+    } else if (t->kind == TK_STRING) {
       bem_err("\"");
       for (size_t k = 0; k < t->ndata; k++) {
         unsigned char ch = t->data[k];

@@ -1,8 +1,1 @@
-as std {
-    export fn skip(int count) {
-        if (count < 0) {
-            abort("negative skip amount");
-        }
-        seek(tell() + count);
-    }
-}
+include "std.bem";

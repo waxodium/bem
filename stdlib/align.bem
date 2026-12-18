@@ -1,6 +1,1 @@
-as std {
-    export fn align(int unit) {
-        flush();
-        seek(((tell() + unit - 1) / unit) * unit);
-    }
-}
+include "std.bem";

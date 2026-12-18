@@ -153,19 +153,12 @@ static bool expr_inert(const Expr *e) {
   case E_INT:
   case E_BOOL:
   case E_STRING:
-  case E_BYTES:
   case E_IDENT:
     return true;
   case E_UNARY:
     return expr_inert(e->a);
   case E_BINARY:
     return expr_inert(e->a) && expr_inert(e->b);
-  case E_META:
-    return expr_inert(e->a);
-  case E_INDEX:
-    return expr_inert(e->a) && expr_inert(e->b);
-  case E_SLICE:
-    return expr_inert(e->a) && expr_inert(e->b) && expr_inert(e->c);
   default:
     return false;
   }
@@ -235,7 +228,7 @@ static void dep_scan(Dep *d) {
   d->visiting = true;
   for (size_t i = 0; i < d->prog.n; i++) {
     Stmt *s = d->prog.v[i];
-    if (s->kind != S_INCLUDE)
+    if (s->kind != S_INCLUDE || s->op == 2)
       continue;
     Dep *child = dep_find(s->name);
     if (child) {
@@ -267,16 +260,6 @@ static bool expr_refs(const Expr *e, const char *name) {
       if (expr_refs(e->args[i], name))
         return true;
     return false;
-  case E_INDEX:
-    return expr_refs(e->a, name) || expr_refs(e->b, name);
-  case E_SLICE:
-    return expr_refs(e->a, name) || expr_refs(e->b, name) ||
-           expr_refs(e->c, name);
-  case E_META:
-  case E_READ_BYTES:
-  case E_READ_BITS:
-  case E_INCLUDE:
-    return expr_refs(e->a, name);
   default:
     return false;
   }

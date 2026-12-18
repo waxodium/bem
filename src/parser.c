@@ -90,8 +90,7 @@ static Token *expect_ident(Parser *p) {
 
 static bool is_type_start(Parser *p) {
   Keyword k = tok_kw(p, 0);
-  return k == KW_INT || k == KW_UINT || k == KW_BOOL || k == KW_BYTE ||
-         k == KW_BYTES;
+  return k == KW_INT || k == KW_UINT || k == KW_BOOL;
 }
 
 typedef struct ArenaBlock ArenaBlock;
@@ -221,27 +220,9 @@ static Type parse_type(Parser *p) {
   case KW_BOOL:
     ty.kind = TY_BOOL;
     break;
-  case KW_BYTE:
-    ty.kind = TY_BYTE;
-    break;
-  case KW_BYTES:
-    ty.kind = TY_BYTES;
-    break;
   default:
     perr_at(p, t, ERR_PARSE_UNKNOWN_TYPE, ERR_MSG_PARSE_UNKNOWN_TYPE, t->text);
   }
-  if ((ty.kind == TY_INT || ty.kind == TY_UINT) && sym_at(p, 0, SYM_LT)) {
-    advance(p);
-    Token *w = cur(p);
-    if (w->kind != TK_INT)
-      perr_at(p, w, ERR_PARSE_EXPECTED_WIDTH, ERR_MSG_PARSE_EXPECTED_WIDTH);
-    advance(p);
-    if (w->ival < 1 || w->ival > 64)
-      perr_at(p, w, ERR_PARSE_WIDTH_RANGE, ERR_MSG_PARSE_WIDTH_RANGE);
-    ty.bits = (int)w->ival;
-    expect_sym(p, SYM_GT);
-  }
-
   return ty;
 }
 
@@ -254,20 +235,13 @@ static Expr *parse_primary(Parser *p) {
     Expr *e = new_expr(E_INT, t);
     e->ival = t->ival;
     e->is_unsigned = t->is_unsigned;
+    e->width = t->width;
     return e;
   }
 
   if (t->kind == TK_STRING) {
     advance(p);
     Expr *e = new_expr(E_STRING, t);
-    e->data = t->data;
-    e->ndata = t->ndata;
-    return e;
-  }
-
-  if (t->kind == TK_BYTES) {
-    advance(p);
-    Expr *e = new_expr(E_BYTES, t);
     e->data = t->data;
     e->ndata = t->ndata;
     return e;
@@ -283,40 +257,6 @@ static Expr *parse_primary(Parser *p) {
         e->ival = 1;
       }
 
-      return e;
-    }
-
-    if (kw == KW_READ && sym_at(p, 1, SYM_LT)) {
-      advance_by(p, 2);
-      Expr *e = new_expr(E_READ_BYTES, t);
-      e->a = parse_shift(p);
-      expect_sym(p, SYM_GT);
-      return e;
-    }
-
-    if (kw == KW_READBITS && sym_at(p, 1, SYM_LT)) {
-      advance_by(p, 2);
-      Expr *e = new_expr(E_READ_BITS, t);
-      e->a = parse_shift(p);
-      expect_sym(p, SYM_GT);
-      return e;
-    }
-
-    if (kw == KW_INCLUDE && sym_at(p, 1, SYM_LPAREN)) {
-      advance_by(p, 2);
-      Expr *e = new_expr(E_INCLUDE, t);
-      e->a = parse_expr(p);
-      expect_sym(p, SYM_RPAREN);
-      return e;
-    }
-
-    if ((kw == KW_OFFSET || kw == KW_SIZE) && sym_at(p, 1, SYM_LPAREN)) {
-      advance_by(p, 2);
-      Expr *e = new_expr(E_META, t);
-      e->name = t->text;
-      if (!sym_at(p, 0, SYM_RPAREN))
-        e->a = parse_expr(p);
-      expect_sym(p, SYM_RPAREN);
       return e;
     }
 
@@ -373,29 +313,7 @@ static Expr *parse_primary(Parser *p) {
 }
 
 static Expr *parse_postfix(Parser *p) {
-  Expr *e = parse_primary(p);
-  while (sym_at(p, 0, SYM_LBRACKET)) {
-    Token *t = cur(p);
-    advance(p);
-    Expr *lo = parse_expr(p);
-    if (eat_sym(p, SYM_COLON)) {
-      Expr *hi = parse_expr(p);
-      expect_sym(p, SYM_RBRACKET);
-      Expr *s = new_expr(E_SLICE, t);
-      s->a = e;
-      s->b = lo;
-      s->c = hi;
-      e = s;
-    } else {
-      expect_sym(p, SYM_RBRACKET);
-      Expr *ix = new_expr(E_INDEX, t);
-      ix->a = e;
-      ix->b = lo;
-      e = ix;
-    }
-  }
-
-  return e;
+  return parse_primary(p);
 }
 
 static Expr *parse_unary(Parser *p) {
@@ -718,51 +636,6 @@ static Stmt *parse_fn_decl(Parser *p) {
   s->nbody = fn->body->nbody;
   fn->next = p->fns;
   p->fns = fn;
-  return s;
-}
-
-static Stmt *parse_write(Parser *p) {
-  Token *t = cur(p);
-  advance(p);
-  Stmt *s = new_stmt(S_WRITE, t);
-  s->op = WR_BYTE;
-  expect_sym(p, SYM_LPAREN);
-  s->e1 = parse_expr(p);
-  expect_sym(p, SYM_RPAREN);
-  expect_sym(p, SYM_SEMI);
-  return s;
-}
-
-static Stmt *parse_write_width(Parser *p, int mode) {
-  Token *t = cur(p);
-  advance_by(p, 2);
-  Stmt *s = new_stmt(S_WRITE, t);
-  s->op = mode;
-  s->e2 = parse_shift(p);
-  expect_sym(p, SYM_GT);
-  s->e1 = parse_expr(p);
-  expect_sym(p, SYM_SEMI);
-  return s;
-}
-
-static Stmt *parse_align_width(Parser *p) {
-  Token *t = cur(p);
-  advance_by(p, 2);
-  Stmt *s = new_stmt(S_ALIGNTO, t);
-  s->e1 = parse_shift(p);
-  expect_sym(p, SYM_GT);
-  expect_sym(p, SYM_SEMI);
-  return s;
-}
-
-static Stmt *parse_simple_position(Parser *p, StmtKind k) {
-  Token *t = cur(p);
-  advance(p);
-  Stmt *s = new_stmt(k, t);
-  expect_sym(p, SYM_LPAREN);
-  s->e1 = parse_expr(p);
-  expect_sym(p, SYM_RPAREN);
-  expect_sym(p, SYM_SEMI);
   return s;
 }
 
@@ -1315,20 +1188,6 @@ static Stmt *parse_statement(Parser *p) {
       return s;
     }
 
-    if (kw == KW_ENDIAN) {
-      advance(p);
-      Stmt *s = new_stmt(S_ENDIAN, t);
-      if (eat_kw(p, KW_LITTLE))
-        s->op = 1;
-      else if (eat_kw(p, KW_BIG))
-        s->op = 0;
-      else
-        perr_at(p, cur(p), ERR_PARSE_EXPECTED_ENDIAN,
-                ERR_MSG_PARSE_EXPECTED_ENDIAN);
-      expect_sym(p, SYM_SEMI);
-      return s;
-    }
-
     if (kw == KW_OUTPUT && tok_at(p, 1)->kind == TK_STRING) {
       if (p->root) {
         if (p->saw_output)
@@ -1365,34 +1224,25 @@ static Stmt *parse_statement(Parser *p) {
       return s;
     }
 
-    if (kw == KW_WRITE && sym_at(p, 1, SYM_LPAREN))
-      return parse_write(p);
-    if (kw == KW_WRITE && sym_at(p, 1, SYM_LT))
-      return parse_write_width(p, WR_WIDTH);
-    if (kw == KW_WRITEBITS && sym_at(p, 1, SYM_LT))
-      return parse_write_width(p, WR_BITS);
-    if (kw == KW_FILL && sym_at(p, 1, SYM_LPAREN)) {
+    if (kw == KW_INCLUDE && sym_at(p, 1, SYM_LPAREN) &&
+        tok_at(p, 2)->kind == TK_STRING) {
       advance(p);
-      Stmt *s = new_stmt(S_FILL, t);
       expect_sym(p, SYM_LPAREN);
-      s->e1 = parse_expr(p);
-      expect_sym(p, SYM_COMMA);
-      s->e2 = parse_expr(p);
+      Token *path = cur(p);
+      advance(p);
+      if (path->kind != TK_STRING || path->ndata == 0 ||
+          memchr(path->data, '\0', path->ndata))
+        perr_at(p, path, ERR_PARSE_INCLUDE_PATH, ERR_MSG_PARSE_INCLUDE_PATH);
+      char *name = xstrndup((const char *)path->data, path->ndata);
+      Stmt *s = new_stmt(S_INCLUDE, t);
+      s->op = 2;
+      s->name = read_resolve_path(name, p->path);
+      free(name);
       expect_sym(p, SYM_RPAREN);
-      expect_sym(p, SYM_SEMI);
+      eat_sym(p, SYM_SEMI);
       return s;
     }
 
-    if (kw == KW_PAD && sym_at(p, 1, SYM_LPAREN))
-      return parse_simple_position(p, S_PAD);
-    if (kw == KW_SEEK && sym_at(p, 1, SYM_LPAREN))
-      return parse_simple_position(p, S_SEEK);
-    if (kw == KW_SKIP && sym_at(p, 1, SYM_LPAREN))
-      return parse_simple_position(p, S_SKIP);
-    if (kw == KW_ALIGN && sym_at(p, 1, SYM_LPAREN))
-      return parse_simple_position(p, S_ALIGN);
-    if (kw == KW_ALIGNTO && sym_at(p, 1, SYM_LT))
-      return parse_align_width(p);
     if (kw == KW_RETURN) {
       advance(p);
       Stmt *s = new_stmt(S_RETURN, t);

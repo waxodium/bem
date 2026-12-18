@@ -1,6 +1,1 @@
-as std {
-    export fn alignto(int unit) {
-        const at = bittell();
-        seekbits(((at + unit - 1) / unit) * unit);
-    }
-}
+include "std.bem";

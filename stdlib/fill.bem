@@ -1,7 +1,1 @@
-as std {
-    export fn fill(int count, int value) {
-        repeat (count) {
-            write(value);
-        }
-    }
-}
+include "std.bem";

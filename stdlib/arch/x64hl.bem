@@ -20,9 +20,9 @@ as x64hl {
         x64asm.ret();
     }
 
-    export fn frame(int size) {
-        if (size < 0) { abort("x64hl: frame size must be non-negative"); return; }
-        x64asm.sub(x64op.reg(x64r.RSP, 64), x64op.imm(size));
+    export fn frame(int sz) {
+        if (sz < 0) { abort("x64hl: frame size must be non-negative"); return; }
+        x64asm.sub(x64op.reg(x64r.RSP, 64), x64op.imm(sz));
     }
 
     export fn unframe() {

@@ -75,10 +75,10 @@ as std {
         u16(shstrndx);
     }
 
-    export fn elf64_phdr_load(int offset, int vaddr, int filesz, int memsz, int flags) {
+    export fn elf64_phdr_load(int offs, int vaddr, int filesz, int memsz, int flags) {
         u32(ELF64_PT_LOAD);
         u32(flags);
-        u64(offset);
+        u64(offs);
         u64(vaddr);
         u64(vaddr);
         u64(filesz);
@@ -97,16 +97,16 @@ as std {
         u64(0);
     }
 
-    export fn elf64_shdr(int name, int type, int flags, int addr, int offset, int size, int link, int info, int align, int entsize) {
+    export fn elf64_shdr(int name, int type, int flags, int addr, int offs, int sz, int link, int info, int alignment, int entsize) {
         u32(name);
         u32(type);
         u64(flags);
         u64(addr);
-        u64(offset);
-        u64(size);
+        u64(offs);
+        u64(sz);
         u32(link);
         u32(info);
-        u64(align);
+        u64(alignment);
         u64(entsize);
     }
 }

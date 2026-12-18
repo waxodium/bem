@@ -571,7 +571,9 @@ static Stmt *parse_body(Parser *p) {
   if (sym_at(p, 0, SYM_LBRACE))
     return parse_block(p);
   Token *t = cur(p);
+  Decl *saved_decls = p->decls;
   Stmt *inner = parse_statement(p);
+  p->decls = saved_decls;
   Stmt *wrap = new_stmt(S_BLOCK, t);
   wrap->body = xmalloc(sizeof(*wrap->body));
   wrap->body[0] = inner;
@@ -583,15 +585,14 @@ static Stmt *parse_const(Parser *p) {
   Token *t = cur(p);
   advance(p);
   Stmt *s = new_stmt(S_CONST, t);
-  const char *raw = expect_ident(p)->text;
+  Token *idtok = expect_ident(p);
+  const char *raw = idtok->text;
   s->name = p->nested ? raw : qualify(p->ns, raw);
-  if (!p->nested) {
-    if (is_declared(p, s->name))
-      perr_at(p, t, ERR_PARSE_IMPORT_DUP,
-              "identifier '%s' has already been declared",
-              decl_display_name(s->name));
-    add_declared(p, s->name);
-  }
+  if (is_declared(p, s->name))
+    perr_at(p, t, ERR_PARSE_IMPORT_DUP,
+            "identifier '%s' has already been declared",
+            decl_display_name(s->name));
+  add_declared(p, s->name);
   if (eat_sym(p, SYM_COLON))
     s->type = parse_type(p);
   expect_sym(p, SYM_ASSIGN);
@@ -604,8 +605,22 @@ static Stmt *parse_var_decl(Parser *p, bool semicolon) {
   Token *t = cur(p);
   Stmt *s = new_stmt(S_VAR, t);
   s->type = parse_type(p);
-  const char *raw = expect_ident(p)->text;
+  Token *idtok = expect_ident(p);
+  const char *raw = idtok->text;
   s->name = p->nested ? raw : qualify(p->ns, raw);
+  if (p->nested) {
+    if (is_declared(p, s->name))
+      perr_at(p, idtok, ERR_PARSE_IMPORT_DUP,
+              "identifier '%s' has already been declared",
+              decl_display_name(s->name));
+    add_declared(p, s->name);
+  } else {
+    if (is_declared(p, s->name))
+      perr_at(p, idtok, ERR_PARSE_IMPORT_DUP,
+              "identifier '%s' has already been declared",
+              decl_display_name(s->name));
+    add_declared(p, s->name);
+  }
   if (eat_sym(p, SYM_ASSIGN))
     s->e1 = parse_expr(p);
   if (semicolon)
@@ -668,6 +683,7 @@ static Stmt *parse_fn_decl(Parser *p) {
     add_declared(p, fn->name);
   }
   expect_sym(p, SYM_LPAREN);
+  Decl *saved_fn_decls = p->decls;
   size_t cap = 0;
   if (!sym_at(p, 0, SYM_RPAREN)) {
     for (;;) {
@@ -678,7 +694,13 @@ static Stmt *parse_fn_decl(Parser *p) {
 
       Param prm;
       prm.type = parse_type(p);
-      prm.name = (char *)expect_ident(p)->text;
+      Token *pid = expect_ident(p);
+      prm.name = (char *)pid->text;
+      if (is_declared(p, prm.name))
+        perr_at(p, pid, ERR_PARSE_IMPORT_DUP,
+                "identifier '%s' has already been declared",
+                decl_display_name(prm.name));
+      add_declared(p, prm.name);
       fn->params[fn->nparams++] = prm;
       if (!eat_sym(p, SYM_COMMA))
         break;
@@ -687,6 +709,7 @@ static Stmt *parse_fn_decl(Parser *p) {
 
   expect_sym(p, SYM_RPAREN);
   fn->body = parse_block(p);
+  p->decls = saved_fn_decls;
   Stmt *s = new_stmt(S_FN, t);
   s->name = fn->name;
   s->params = fn->params;
@@ -1400,11 +1423,29 @@ static Stmt *parse_statement(Parser *p) {
   return s;
 }
 
+static void check_assign_before_decl(Parser *p, Stmt **body, size_t n) {
+  for (size_t i = 0; i < n; i++) {
+    if (body[i]->kind != S_VAR && body[i]->kind != S_CONST)
+      continue;
+    const char *name = body[i]->name;
+    if (!name)
+      continue;
+    for (size_t j = 0; j < i; j++) {
+      if (body[j]->kind == S_ASSIGN && body[j]->name &&
+          !strcmp(body[j]->name, name)) {
+        parse_error(p->path, body[i]->line, body[i]->col, ERR_PARSE_DUP_VAR,
+                    ERR_MSG_PARSE_DUP_VAR, name);
+      }
+    }
+  }
+}
+
 static Stmt *parse_block(Parser *p) {
   Token *t = cur(p);
   expect_sym(p, SYM_LBRACE);
   bool outer_nested = p->nested;
   p->nested = true;
+  Decl *saved_decls = p->decls;
   StmtList list;
   memset(&list, 0, sizeof list);
   while (!sym_at(p, 0, SYM_RBRACE)) {
@@ -1415,6 +1456,8 @@ static Stmt *parse_block(Parser *p) {
 
   p->nested = outer_nested;
   expect_sym(p, SYM_RBRACE);
+  check_assign_before_decl(p, list.v, list.n);
+  p->decls = saved_decls;
   Stmt *s = new_stmt(S_BLOCK, t);
   s->body = list.v;
   s->nbody = list.n;
@@ -1426,4 +1469,5 @@ void parse_program(Parser *p, StmtList *prog) {
     p->started = prog->n != 0;
     stmt_push(prog, parse_statement(p));
   }
+  check_assign_before_decl(p, prog->v, prog->n);
 }

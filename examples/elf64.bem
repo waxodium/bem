@@ -60,10 +60,10 @@ fn elf64_ehdr(int entry, int phoff, int phnum) {
 
 
 
-fn elf64_phdr_load(int offset, int vaddr, int filesz, int memsz, int flags) {
+fn elf64_phdr_load(int offs, int vaddr, int filesz, int memsz, int flags) {
     u32(ELF64_PT_LOAD);
     u32(flags);
-    u64(offset);         /* p_offset */
+    u64(offs);         /* p_offset */
     u64(vaddr);          /* p_vaddr */
     u64(vaddr);          /* p_paddr */
     u64(filesz);         /* p_filesz */

@@ -63,6 +63,7 @@ typedef enum {
 #define ERR_MSG_PARSE_OUTPUT_DUP "duplicate output declaration"
 #define ERR_MSG_PARSE_IMPORT_PATH "import path '%s' is not a .bem source module"
 #define ERR_MSG_PARSE_IMPORT_DUP "identifier '%s' has already been declared"
+#define ERR_MSG_PARSE_DUP_VAR "variable '%s' is assigned before it is declared"
 #define ERR_MSG_PARSE_IMPORT_STRING "import requires a string path"
 #define ERR_MSG_PARSE_MODULE_EXPORT "module '%s' does not export '%s'"
 #define ERR_MSG_PARSE_MODULE_NOT_SUPPLIED                                      \
@@ -105,6 +106,7 @@ typedef enum {
 #define ERR_MSG_RUNTIME_BYTES_EXPR                                             \
   "expression statement produces bytes; use writebytes/write"
 #define ERR_MSG_RUNTIME_CONST_ASSIGN "cannot assign to constant '%s'"
+#define ERR_MSG_RUNTIME_DUP_VAR "variable '%s' is already declared in an enclosing scope"
 #define ERR_MSG_RUNTIME_UNKNOWN_STMT "internal error: unknown statement"
 #define ERR_MSG_RUNTIME_READAT_NEG "readat: negative position or count"
 #define ERR_MSG_RUNTIME_READAT_RANGE                                           \
@@ -190,6 +192,7 @@ enum ErrorCode {
   ERR_PARSE_OUTPUT_DUP,
   ERR_PARSE_IMPORT_PATH,
   ERR_PARSE_IMPORT_DUP,
+  ERR_PARSE_DUP_VAR,
   ERR_PARSE_IMPORT_STRING,
   ERR_PARSE_MODULE_EXPORT,
   ERR_PARSE_MODULE_NOT_SUPPLIED,
@@ -222,6 +225,7 @@ enum ErrorCode {
   ERR_RUNTIME_TOO_MANY_REGIONS,
   ERR_RUNTIME_BYTES_EXPR,
   ERR_RUNTIME_CONST_ASSIGN,
+  ERR_RUNTIME_DUP_VAR,
   ERR_RUNTIME_UNKNOWN_STMT,
   ERR_RUNTIME_READAT_NEG,
   ERR_RUNTIME_READAT_RANGE,
